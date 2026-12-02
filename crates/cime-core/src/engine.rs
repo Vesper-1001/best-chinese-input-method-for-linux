@@ -194,7 +194,14 @@ impl Engine {
     }
 
     /// Select a candidate by its position on the current page (0-based).
+    ///
+    /// Indices outside the page are rejected: IBus sends number keys for the
+    /// visible page only, and selecting a hidden next-page candidate would be
+    /// surprising.
     pub fn select_in_page(&mut self, index_in_page: usize) -> Option<Selection> {
+        if index_in_page >= self.page_size {
+            return None;
+        }
         let index = self.page_start() + index_in_page;
         self.select(index)
     }
@@ -400,6 +407,14 @@ mod tests {
         let selection = engine.select(0).unwrap();
         assert_eq!(selection.text, "你好");
         assert_eq!(engine.buffer(), "z");
+    }
+
+    #[test]
+    fn select_in_page_rejects_indices_outside_the_page() {
+        let mut engine = engine();
+        engine.push_str("ni");
+        let page_size = engine.page_size();
+        assert!(engine.select_in_page(page_size).is_none());
     }
 
     #[test]
