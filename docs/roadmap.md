@@ -43,7 +43,10 @@ quality claims as provisional.
 - [ ] Candidate paging settings and a settings file.
 - [ ] A reproducible ranking benchmark with a public sentence corpus.
 - [x] Keystroke benchmark (`cargo run --release -p cime-core --example bench`).
-- [ ] Prebuilt/mmap dictionary index to cut the ~1.2 s startup.
+- [x] Packed CSR trie and prebuilt binary dictionary index
+      (`cime --build-index`); cold load drops from ~1.7 s to ~0.16 s.
+- [ ] Memory-mapped zero-copy index (currently the index is read into owned
+      buffers, so steady RSS is still ~96 MB).
 
 ## v0.3 — language model
 

@@ -29,6 +29,7 @@ cargo run -p cime-cli -- --dict data/seed.tsv --interactive
 cargo run --release -p cime-core --example bench -- data/dict.tsv
 cargo run -p cime-cli -- --dict data/seed.tsv --fuzzy zongguo
 cargo run -p cime-cli -- --dict data/seed.tsv --double-pinyin flypy nihc
+cargo run -p cime-cli -- --dict data/dict.tsv --build-index data/dict.idx
 ```
 
 ## Where to start
@@ -37,8 +38,8 @@ Good first contributions:
 
 - Add a failing sentence to `crates/cime-core` tests and fix the ranking.
 - Improve the dictionary pipeline in `tools/build_dict.py`.
-- Add fuzzy Pinyin or double Pinyin (open an issue first; it touches the
-  matcher and the dictionary).
+- Make fuzzy Pinyin syllable-aware, or add another double-Pinyin scheme
+  (open an issue first; it touches the matcher and the dictionary).
 - Test the installer on a distribution we have not covered.
 - Improve Chinese documentation or error messages.
 
@@ -60,6 +61,10 @@ The script downloads pinned upstream files (commit + SHA-256) into
 license, commit, and hash in `data/SOURCES.md` and `data/NOTICE.md`. The
 generated dictionary is distributed under CC BY-SA 4.0 because it includes
 CC-CEDICT-derived material; do not reintroduce an MIT-only claim.
+
+After regenerating `data/dict.tsv`, rebuild the local index so it is not
+stale: `cargo run -p cime-cli -- --dict data/dict.tsv --build-index data/dict.idx`.
+`data/dict.idx` is generated and gitignored.
 
 ## Code style
 

@@ -40,6 +40,10 @@ extend. CIME starts from a different baseline:
   `cime --double-pinyin flypy`, or `CIME_DOUBLE_PINYIN=flypy` for IBus.
   Raw-code consumption and decoded syllable boundaries are preserved.
 - **User learning**: chosen candidates rise in the ranking and are persisted.
+- **Prebuilt dictionary index**: the 499k-entry trie can be serialized to a
+  compact binary file. Cold start drops from ~1.7 s (TSV parse) to ~0.16 s on
+  the development machine. `cime --build-index` creates one; the installer
+  builds and uses it automatically, and the TSV remains the fallback.
 - **IBus engine** for GNOME/Wayland and X11, with preedit, candidate window,
   paging, number selection, and Chinese punctuation.
 - **CLI frontend** for debugging and scripting.
@@ -74,7 +78,8 @@ Switch with `Super+Space`.
 The installer detects a system IBus registry cache and warns when a user-local
 component may be ignored; use `--system` on Fedora and other machines where
 that cache exists. User mode may need one logout/login so the daemon reads the
-new component path.
+new component path. It also builds `dict.idx` next to the installed dictionary;
+if the build fails, the engine falls back to parsing the TSV.
 
 Fuzzy Pinyin is opt-in. For the IBus engine, add
 `Environment="CIME_FUZZY=1"` to the IBus systemd drop-in (or export it in the
@@ -93,6 +98,8 @@ removes the dictionary and learning data; omit it to keep learning data).
 cargo run -p cime-cli -- --dict data/seed.tsv nihao
 cargo run -p cime-cli -- --dict data/seed.tsv --interactive
 cargo run -p cime-cli -- --dict data/seed.tsv --double-pinyin flypy nihc
+cargo run -p cime-cli -- --dict data/dict.tsv --build-index data/dict.idx
+cargo run -p cime-cli -- --dict data/dict.idx nihao
 ```
 
 The CLI is also useful for checking ranking changes:
@@ -120,9 +127,9 @@ page 1/20:
                                    zbus → org.freedesktop.IBus
 ```
 
-- `crates/cime-core`: dependency-free Pinyin engine. A byte trie finds every
-  dictionary match starting at each input position; a k-best beam search picks
-  the best sentence. See [docs/architecture.md](docs/architecture.md).
+- `crates/cime-core`: dependency-free Pinyin engine. A packed byte trie finds
+  every dictionary match starting at each input position; a k-best beam search
+  picks the best sentence. See [docs/architecture.md](docs/architecture.md).
 - `crates/cime-cli`: terminal frontend.
 - `crates/cime-ibus`: a pure-Rust IBus engine. It implements
   `org.freedesktop.IBus.Factory` and `org.freedesktop.IBus.Engine` on the IBus

@@ -9,6 +9,7 @@ use std::env;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use cime_core::{
     DEFAULT_PAGE_SIZE, Dictionary, DoublePinyinScheme, Engine, Selection, UserModel,
@@ -21,6 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut learn = false;
     let mut fuzzy = false;
     let mut double_pinyin: Option<DoublePinyinScheme> = None;
+    let mut build_index: Option<PathBuf> = None;
     let mut query: Vec<String> = Vec::new();
 
     let mut args = env::args().skip(1);
@@ -35,6 +37,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--interactive" | "-i" => interactive = true,
             "--learn" => learn = true,
             "--fuzzy" => fuzzy = true,
+            "--build-index" => {
+                build_index = Some(
+                    args.next()
+                        .map(PathBuf::from)
+                        .ok_or("--build-index requires an output path")?,
+                );
+            }
             "--double-pinyin" => {
                 let value = args.next().ok_or("--double-pinyin requires a scheme")?;
                 double_pinyin = Some(
@@ -57,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    if !interactive && query.is_empty() {
+    if !interactive && query.is_empty() && build_index.is_none() {
         usage();
         return Ok(());
     }
@@ -70,7 +79,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .ok_or("dictionary not found; pass --dict PATH")?;
 
+    let load_start = Instant::now();
     let dictionary = Arc::new(Dictionary::load(&dict_path)?);
+    let load_elapsed = load_start.elapsed();
+    if env::var_os("CIME_TIMING").is_some() {
+        eprintln!(
+            "cime: loaded {} entries from {} in {:.3}s",
+            dictionary.len(),
+            dict_path.display(),
+            load_elapsed.as_secs_f64()
+        );
+    }
+
+    if let Some(output) = build_index {
+        let build_start = Instant::now();
+        dictionary.write_index(&output)?;
+        let size = std::fs::metadata(&output)?.len();
+        println!(
+            "loaded {} entries from {} in {:.3}s",
+            dictionary.len(),
+            dict_path.display(),
+            load_elapsed.as_secs_f64()
+        );
+        println!(
+            "wrote {} ({:.1} MiB) in {:.3}s",
+            output.display(),
+            size as f64 / (1024.0 * 1024.0),
+            build_start.elapsed().as_secs_f64()
+        );
+        return Ok(());
+    }
     let user = if learn {
         match default_user_path() {
             Some(path) => UserModel::load(path),
@@ -221,11 +259,12 @@ fn usage() {
     println!("    cime --interactive");
     println!();
     println!("OPTIONS:");
-    println!("    -d, --dict PATH    dictionary TSV to use");
+    println!("    -d, --dict PATH    dictionary TSV or prebuilt .idx to use");
     println!("    -i, --interactive  start a query REPL");
     println!("        --learn        persist selected candidates");
     println!("        --fuzzy        enable fuzzy Pinyin (z/zh, n/l, an/ang, ...)");
     println!("        --double-pinyin SCHEME  ziranma | flypy | mspy | abc");
+    println!("        --build-index PATH  write a prebuilt binary index and exit");
     println!("    -h, --help         show this help");
     println!("    -V, --version      show the version");
 }

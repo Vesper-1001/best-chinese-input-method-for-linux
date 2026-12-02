@@ -36,6 +36,10 @@ CIME 的出发点：
   `--double-pinyin flypy`，IBus 环境设置 `CIME_DOUBLE_PINYIN=flypy`。
   保留原始编码的 consumed 和解码后的音节边界。
 - **用户词频学习**：选过的候选会提升，并持久化到本地。
+- **预构建词库索引**：50 万词条的 trie 可序列化成紧凑二进制；
+  开发机上冷启动从解析 TSV 的约 1.7 秒降到约 0.16 秒。
+  `cime --build-index` 可手动生成，安装器会自动构建并使用，
+  TSV 始终作为回退。
 - **IBus 引擎**：支持 GNOME/Wayland 和 X11，带预编辑、候选框、
   翻页、数字选择、中文标点。
 - **CLI 前端**：调参、脚本、排查排序问题。
@@ -69,6 +73,7 @@ sudo bash scripts/install.sh --system --no-build
 
 安装脚本会检测系统 IBus 缓存；如果用户级组件可能被忽略，它会提示改用
 `--system`。用户级安装可能需要注销一次，让 daemon 读到新的组件路径。
+安装器还会在词库旁构建 `dict.idx`；如果构建失败，引擎会回退到解析 TSV。
 
 模糊音默认关闭。IBus 引擎需要在 IBus 的 systemd drop-in 里加
 `Environment="CIME_FUZZY=1"`（或导出到 daemon 环境）并重启 IBus；
@@ -86,6 +91,8 @@ CLI 用 `--fuzzy`。
 cargo run -p cime-cli -- --dict data/seed.tsv nihao
 cargo run -p cime-cli -- --dict data/seed.tsv --interactive
 cargo run -p cime-cli -- --dict data/seed.tsv --double-pinyin flypy nihc
+cargo run -p cime-cli -- --dict data/dict.tsv --build-index data/dict.idx
+cargo run -p cime-cli -- --dict data/dict.idx nihao
 ```
 
 CLI 也适合用来检查排序改动：

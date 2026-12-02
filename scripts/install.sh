@@ -102,6 +102,19 @@ cp "$REPO_DIR/data/dict.tsv" "$DATA_DIR/dict.tsv.new"
 chmod 0644 "$DATA_DIR/dict.tsv.new"
 mv -f "$DATA_DIR/dict.tsv.new" "$DATA_DIR/dict.tsv"
 
+# A prebuilt index removes the 500k-line TSV parse from every engine start.
+# If it cannot be built, the TSV remains a fully supported fallback.
+DICT_FILE="$DATA_DIR/dict.tsv"
+if timeout 120 "$BIN_DIR/cime-ibus" --build-index "$DATA_DIR/dict.tsv" "$DATA_DIR/dict.idx.new" >/dev/null 2>&1 \
+  && [[ -s "$DATA_DIR/dict.idx.new" ]]; then
+  chmod 0644 "$DATA_DIR/dict.idx.new"
+  mv -f "$DATA_DIR/dict.idx.new" "$DATA_DIR/dict.idx"
+  DICT_FILE="$DATA_DIR/dict.idx"
+else
+  rm -f "$DATA_DIR/dict.idx.new"
+  echo "warning: could not build the dictionary index; using the TSV instead." >&2
+fi
+
 # Installed copies must carry the license and data attribution.
 for file in LICENSE data/NOTICE.md data/SOURCES.md data/LICENSE-CC-BY-SA-4.0; do
   if [[ -f "$REPO_DIR/$file" ]]; then
@@ -164,7 +177,7 @@ else
       cat > "$dropin" <<EOF
 [Service]
 Environment="IBUS_COMPONENT_PATH=$COMPONENT_PATH"
-Environment="CIME_DICT=$DATA_DIR/dict.tsv"
+Environment="CIME_DICT=$DICT_FILE"
 EOF
       systemctl --user daemon-reload >/dev/null 2>&1 || true
       systemctl --user try-restart "$ACTIVE_UNIT" >/dev/null 2>&1 || true
@@ -177,7 +190,7 @@ EOF
     mkdir -p "$CONFIG_HOME/environment.d"
     cat > "$CONFIG_HOME/environment.d/90-cime.conf" <<EOF
 IBUS_COMPONENT_PATH="$COMPONENT_PATH"
-CIME_DICT="$DATA_DIR/dict.tsv"
+CIME_DICT="$DICT_FILE"
 EOF
     echo "IBus environment written to $CONFIG_HOME/environment.d/90-cime.conf"
     echo "You may need to log out and back in so the daemon reads it."

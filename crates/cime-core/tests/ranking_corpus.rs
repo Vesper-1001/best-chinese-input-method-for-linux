@@ -38,6 +38,41 @@ fn load_cases() -> Vec<(String, String)> {
 }
 
 #[test]
+fn full_dictionary_index_top1() {
+    let dict_path = data_path("dict.idx");
+    if !dict_path.exists() {
+        eprintln!(
+            "skipping: {} is not present (build it with --build-index)",
+            dict_path.display()
+        );
+        return;
+    }
+
+    let dictionary = Arc::new(Dictionary::load(&dict_path).expect("dictionary index should load"));
+
+    let mut failures = Vec::new();
+    for (pinyin, expected) in load_cases() {
+        let user = Arc::new(Mutex::new(UserModel::in_memory()));
+        let mut engine = Engine::new(Arc::clone(&dictionary), user);
+        engine.push_str(&pinyin);
+        let top = engine
+            .candidates()
+            .first()
+            .map(|candidate| candidate.text.as_str())
+            .unwrap_or("<none>");
+        if top != expected {
+            failures.push(format!("{pinyin}: expected {expected:?}, got {top:?}"));
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "index ranking regressions:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
 fn full_dictionary_top1() {
     let dict_path = data_path("dict.tsv");
     if !dict_path.exists() {

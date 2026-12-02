@@ -25,6 +25,20 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
+    if let Some(flag) = env::args().position(|arg| arg == "--build-index") {
+        let args: Vec<String> = env::args().collect();
+        let input = args
+            .get(flag + 1)
+            .ok_or("--build-index requires INPUT and OUTPUT")?;
+        let output = args
+            .get(flag + 2)
+            .ok_or("--build-index requires INPUT and OUTPUT")?;
+        let dict = Dictionary::load(input)?;
+        dict.write_index(output)?;
+        println!("wrote {} entries to {}", dict.len(), output);
+        return Ok(());
+    }
+
     if env::args().any(|arg| arg == "--print-component-xml") {
         let executable = env::current_exe().unwrap_or_else(|_| PathBuf::from("cime-ibus"));
         print!("{}", component_xml(&executable.display().to_string()));

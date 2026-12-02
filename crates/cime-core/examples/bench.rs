@@ -13,8 +13,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "data/dict.tsv".to_owned());
+    let load_start = Instant::now();
     let dictionary = Arc::new(Dictionary::load(&path)?);
-    println!("dictionary: {} entries", dictionary.len());
+    println!(
+        "dictionary: {} entries ({}), loaded in {:?}",
+        dictionary.len(),
+        path,
+        load_start.elapsed()
+    );
 
     for (label, input) in [
         ("short", "xian"),

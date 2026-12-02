@@ -40,19 +40,26 @@ pub fn default_dict_candidates() -> Vec<PathBuf> {
     }
 
     if let Some(dir) = data_dir() {
+        paths.push(dir.join("cime").join("dict.idx"));
         paths.push(dir.join("cime").join("dict.tsv"));
     }
-    paths.push(PathBuf::from("/usr/share/cime/dict.tsv"));
+    // The installer writes to /usr/local, so prefer it over a distro copy.
+    paths.push(PathBuf::from("/usr/local/share/cime/dict.idx"));
     paths.push(PathBuf::from("/usr/local/share/cime/dict.tsv"));
+    paths.push(PathBuf::from("/usr/share/cime/dict.idx"));
+    paths.push(PathBuf::from("/usr/share/cime/dict.tsv"));
 
     // Development checkouts and `cargo run` from the workspace root.
+    paths.push(PathBuf::from("data/dict.idx"));
     paths.push(PathBuf::from("data/dict.tsv"));
     paths.push(PathBuf::from("data/seed.tsv"));
 
     if let Ok(exe) = env::current_exe()
         && let Some(dir) = exe.parent()
     {
+        paths.push(dir.join("../share/cime/dict.idx"));
         paths.push(dir.join("../share/cime/dict.tsv"));
+        paths.push(dir.join("data/dict.idx"));
         paths.push(dir.join("data/dict.tsv"));
         paths.push(dir.join("data/seed.tsv"));
     }

@@ -1,5 +1,6 @@
 /target
 /data/_sources
+/data/dict.idx
 *.tmp
 .DS_Store
 Thumbs.db

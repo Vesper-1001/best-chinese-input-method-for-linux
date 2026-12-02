@@ -69,10 +69,22 @@ frequency-1 characters are skipped. Without that adjustment, rare readings
 such as 见 (`jiàn`, `xiàn`) would dominate common queries. `lue`/`nue` are
 added as lower-frequency aliases of `lve`/`nve`.
 
-The trie is rebuilt at process start. On the development machine a ~499k-entry
-dictionary takes roughly 1.0–1.3 s in a release build, with about 108 MB
-steady RSS and a 187 MB load peak. Replacing this with a memory-mapped,
-prebuilt index is a planned optimization.
+The trie is a packed CSR structure: contiguous node, word and edge arrays
+(`u32` indices, edges sorted per node for binary search). The same arrays are
+serialised by the binary index format, so a prebuilt `dict.idx` loads without
+TSV parsing or hash-map construction.
+
+Measured on the development machine with 499,269 entries (release build):
+
+| path | load | CLI cold start | steady RSS | peak RSS |
+| --- | --- | --- | --- | --- |
+| `dict.tsv` | 1.67 s | 2.19 s | 98 MB | 239 MB |
+| `dict.idx` | 0.16 s | 0.41 s | 96 MB | 140 MB |
+
+Build one with `cime --dict data/dict.tsv --build-index data/dict.idx`, or let
+`scripts/install.sh` do it. `Dictionary::load` detects the format by magic, so
+frontends can point `--dict` / `CIME_DICT` at either file. The installer keeps
+the TSV as a fallback; a missing or unreadable index never blocks startup.
 
 ## Ranking
 
@@ -118,8 +130,8 @@ budget; the final position can expose up to 96 candidates.
 the sum of recomputes over every prefix. On the development machine it reports
 about 0.45 ms/key for 4 keys, 1.8 ms/key for 23 keys, 6.7 ms/key for a 42-key
 sentence, and 4.3 ms/key for 48 repeated keys, all below the 15 ms p95 target.
-Dictionary load is still the weak point (~1.0–1.3 s); a prebuilt index is the
-next performance step.
+Dictionary load is 1.67 s from TSV and 0.16 s from the prebuilt index; the
+index is the production path.
 
 ## Fuzzy Pinyin (opt-in)
 
