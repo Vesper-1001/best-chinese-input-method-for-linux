@@ -162,7 +162,9 @@ full-Pinyin syllable. It records:
 The existing trie, beam search, coverage penalty and user model are reused; the
 only new input path is decoding. `;` is accepted as the Microsoft `ing` final
 key (`bzj;` → 北京). Double Pinyin is opted in with
-`cime --double-pinyin flypy` or `CIME_DOUBLE_PINYIN=flypy`.
+`cime --double-pinyin flypy` or `CIME_DOUBLE_PINYIN=flypy`. The per-scheme
+table is built lazily from dictionary entries on first use; full-Pinyin and
+double-off sessions pay nothing.
 
 Known limits: `lo`/`luo` share a code and the more frequent syllable wins; the
 full-Pinyin erhua rewrite is disabled in this mode (type the `er` code); fuzzy
