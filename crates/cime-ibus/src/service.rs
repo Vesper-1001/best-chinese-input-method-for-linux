@@ -247,11 +247,11 @@ impl CimeEngine {
                 Ok(true)
             }
             key if (0x80..=0x10ffff).contains(&key) => {
-                if let Some(c) = char::from_u32(key) {
-                    if self.core.push_char(c) {
-                        self.refresh(&se).await;
-                        return Ok(true);
-                    }
+                if let Some(c) = char::from_u32(key)
+                    && self.core.push_char(c)
+                {
+                    self.refresh(&se).await;
+                    return Ok(true);
                 }
                 Ok(false)
             }

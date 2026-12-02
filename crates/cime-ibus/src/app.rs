@@ -80,10 +80,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
 /// Mirrors `ibus_get_address()` / `ibus_get_socket_path()`: the environment
 /// wins, then the per-display address file.
 fn get_ibus_addr() -> Result<String, Box<dyn Error>> {
-    if let Ok(address) = env::var("IBUS_ADDRESS") {
-        if !address.is_empty() {
-            return Ok(address);
-        }
+    if let Ok(address) = env::var("IBUS_ADDRESS")
+        && !address.is_empty()
+    {
+        return Ok(address);
     }
 
     let file = if let Ok(path) = env::var("IBUS_ADDRESS_FILE") {
@@ -135,10 +135,9 @@ fn get_ibus_addr() -> Result<String, Box<dyn Error>> {
         .iter()
         .find_map(|line| line.strip_prefix("IBUS_DAEMON_PID="))
         .and_then(|value| value.trim().parse::<u32>().ok())
+        && !std::path::Path::new("/proc").join(pid.to_string()).exists()
     {
-        if !std::path::Path::new("/proc").join(pid.to_string()).exists() {
-            return Err(format!("IBus daemon pid {pid} is not running").into());
-        }
+        return Err(format!("IBus daemon pid {pid} is not running").into());
     }
 
     lines
