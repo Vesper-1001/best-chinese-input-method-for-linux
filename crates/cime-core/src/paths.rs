@@ -49,12 +49,12 @@ pub fn default_dict_candidates() -> Vec<PathBuf> {
     paths.push(PathBuf::from("data/dict.tsv"));
     paths.push(PathBuf::from("data/seed.tsv"));
 
-    if let Ok(exe) = env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            paths.push(dir.join("../share/cime/dict.tsv"));
-            paths.push(dir.join("data/dict.tsv"));
-            paths.push(dir.join("data/seed.tsv"));
-        }
+    if let Ok(exe) = env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        paths.push(dir.join("../share/cime/dict.tsv"));
+        paths.push(dir.join("data/dict.tsv"));
+        paths.push(dir.join("data/seed.tsv"));
     }
 
     paths
