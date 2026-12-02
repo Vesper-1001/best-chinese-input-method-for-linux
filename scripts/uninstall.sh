@@ -24,8 +24,10 @@ if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload 2>/dev/null || true
 fi
 if command -v ibus >/dev/null 2>&1; then
-  ibus write-cache 2>/dev/null || true
-  ibus restart 2>/dev/null || true
+  timeout 15 ibus write-cache >/dev/null 2>&1 || true
+  if command -v pgrep >/dev/null 2>&1 && pgrep -x ibus-daemon >/dev/null 2>&1; then
+    timeout 10 ibus restart >/dev/null 2>&1 || true
+  fi
 fi
 
 echo "CIME was removed. You may also remove 'CIME 拼音' from GNOME's input sources."

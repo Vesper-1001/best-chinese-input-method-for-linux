@@ -1,0 +1,35 @@
+# Pinyin<TAB>expected top candidate
+# Keep these phrases in the full dictionary. Run with `data/dict.tsv`.
+nihao	你好
+zhongguo	中国
+woaini	我爱你
+nihaoma	你好吗
+shijie	世界
+zhongwen	中文
+diannao	电脑
+shouji	手机
+pengyou	朋友
+xuexi	学习
+gongzuo	工作
+shenghuo	生活
+jintian	今天
+mingnian	明年
+beijing	北京
+shanghai	上海
+wuhan	武汉
+guangzhou	广州
+zhonghuarenmingongheguo	中华人民共和国
+xiexieni	谢谢你
+duibuqi	对不起
+meiguanxi	没关系
+zenmeyang	怎么样
+shibushi	是不是
+weishenme	为什么
+zaijian	再见
+bukeqi	不客气
+meiwenti	没问题
+zainali	在哪里
+duoshaoqian	多少钱
+shenmeshihou	什么时候
+xian	先
+lv	率

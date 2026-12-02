@@ -46,12 +46,20 @@ if [[ ! -f "$REPO_DIR/data/dict.tsv" ]]; then
 fi
 
 echo "Installing CIME into $PREFIX..."
-install -d "$BIN_DIR" "$DATA_DIR" "$COMPONENT_DIR"
-install -m 0755 "$BINARY" "$BIN_DIR/cime-ibus"
-install -m 0644 "$REPO_DIR/data/dict.tsv" "$DATA_DIR/dict.tsv"
+mkdir -p "$BIN_DIR" "$DATA_DIR" "$COMPONENT_DIR"
+
+# Replace atomically: the old engine may still be running while we upgrade.
+cp "$BINARY" "$BIN_DIR/cime-ibus.new"
+chmod 0755 "$BIN_DIR/cime-ibus.new"
+mv -f "$BIN_DIR/cime-ibus.new" "$BIN_DIR/cime-ibus"
+
+cp "$REPO_DIR/data/dict.tsv" "$DATA_DIR/dict.tsv.new"
+chmod 0644 "$DATA_DIR/dict.tsv.new"
+mv -f "$DATA_DIR/dict.tsv.new" "$DATA_DIR/dict.tsv"
 
 # Generate the component XML with the final, absolute executable path.
-"$BIN_DIR/cime-ibus" --print-component-xml > "$COMPONENT_DIR/cime.xml"
+"$BIN_DIR/cime-ibus" --print-component-xml > "$COMPONENT_DIR/cime.xml.new"
+mv -f "$COMPONENT_DIR/cime.xml.new" "$COMPONENT_DIR/cime.xml"
 
 # IBus only scans /usr/share/ibus/component by default. Keep the system
 # directory in the path and prepend the user directory.
@@ -82,7 +90,7 @@ fi
 
 if command -v ibus >/dev/null 2>&1; then
   echo "Refreshing the IBus registry cache..."
-  IBUS_COMPONENT_PATH="$COMPONENT_PATH" ibus write-cache || true
+  IBUS_COMPONENT_PATH="$COMPONENT_PATH" timeout 15 ibus write-cache >/dev/null 2>&1 || true
 fi
 
 # Persist IBUS_COMPONENT_PATH for the daemon. A systemd user drop-in takes
@@ -120,9 +128,11 @@ EOF
 fi
 
 # Restart IBus so it picks up the component. Some sessions restart it on
-# their own; this is best effort.
-if command -v ibus >/dev/null 2>&1; then
-  ibus restart >/dev/null 2>&1 || true
+# their own; this is best effort. Always bound it: `ibus restart` waits for a
+# daemon that may not exist (SSH, first login, container, ...).
+if command -v ibus >/dev/null 2>&1 && command -v pgrep >/dev/null 2>&1 \
+   && pgrep -x ibus-daemon >/dev/null 2>&1; then
+  timeout 10 ibus restart >/dev/null 2>&1 || true
 fi
 
 cat <<EOF

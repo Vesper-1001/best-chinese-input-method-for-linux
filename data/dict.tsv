@@ -108,6 +108,7 @@
 做	zuo	50331
 让	rang	50310
 内	nei	50204
+你好吗	nihaoma	50000
 及	ji	49988
 这样	zheyang	48926
 全国	quanguo	48874
@@ -136,6 +137,11 @@
 这种	zhezhong	40923
 长	zhang	40281
 市	shi	40141
+为什么	weishenme	40000
+对不起	duibuqi	40000
+怎么样	zenmeyang	40000
+我很好	wohenhao	40000
+谢谢你	xiexieni	40000
 门	men	39823
 起来	qilai	39788
 地区	diqu	39590
@@ -155,6 +161,8 @@
 外	wai	35084
 通过	tongguo	35063
 研究	yanjiu	35029
+不知道	buzhidao	35000
+是不是	shibushi	35000
 文化	wenhua	34860
 企业	qiye	34826
 即	ji	34677
@@ -198,6 +206,10 @@
 同时	tongshi	30245
 认为	renwei	30204
 由于	youyu	30181
+什么时候	shenmeshihou	30000
+不客气	bukeqi	30000
+没关系	meiguanxi	30000
+再见	zaijian	30000
 国	guo	29996
 死	si	29983
 省	sheng	29951
@@ -260,6 +272,15 @@
 占	zhan	25139
 城市	chengshi	25084
 人民代表大会	renmindaibiaodahui	25030
+不好意思	buhaoyisi	25000
+做什么	zuoshenme	25000
+可以吗	keyima	25000
+在哪里	zainali	25000
+多少钱	duoshaoqian	25000
+干什么	ganshenme	25000
+有没有	youmeiyou	25000
+没问题	meiwenti	25000
+请问	qingwen	25000
 以上	yishang	24969
 处	chu	24967
 区	qu	24952
@@ -356,6 +377,12 @@
 自然	ziran	20269
 入	ru	20209
 大学	daxue	20025
+不可以	bukeyi	20000
+好不好	haobuhao	20000
+对不对	duibudui	20000
+我想你	woxiangni	20000
+早上好	zaoshanghao	20000
+晚上好	wanshanghao	20000
 真	zhen	19988
 拿	na	19956
 城	cheng	19953
@@ -514,6 +541,8 @@
 原来	yuanlai	15084
 金	jin	15074
 有人	youren	15007
+好久不见	haojiubujian	15000
+晚安	wanan	15000
 突然	turan	14998
 不断	buduan	14972
 咱们	zanmen	14946
@@ -791,6 +820,7 @@
 看见	kanjian	10022
 战略	zhanlve	10013
 标准	biaozhun	10012
+一起吧	yiqiba	10000
 是否	shifou	9996
 中华人民共和国	zhonghuarenmingongheguo	9989
 郡	jun	9988
@@ -844,7 +874,6 @@
 李	li	9566
 令	ling	9565
 飞	fei	9563
-为什么	weishenme	9561
 感到	gandao	9561
 流	liu	9559
 无法	wufa	9557
@@ -1054,6 +1083,7 @@
 质量	zhiliang	8009
 命令	mingling	8003
 九	jiu	8003
+谢谢你啦	xiexienila	8000
 活	huo	8000
 和平	heping	7998
 监督	jiandu	7969
@@ -1536,7 +1566,6 @@
 油	you	5665
 相互	xianghu	5664
 读	du	5660
-是不是	shibushi	5655
 部长	buzhang	5654
 球	qiu	5650
 守	shou	5648
@@ -3536,7 +3565,6 @@
 差别	chabie	2364
 外资	waizi	2363
 千万	qianwan	2361
-有没有	youmeiyou	2360
 依法	yifa	2359
 地点	didian	2357
 终	zhong	2357
@@ -3576,7 +3604,6 @@
 军阀	junfa	2334
 一下子	yixiazi	2333
 荷兰	helan	2333
-怎么样	zenmeyang	2332
 黄石市	huangshishi	2332
 洛阳	luoyang	2331
 想象	xiangxiang	2330
@@ -5936,7 +5963,6 @@
 答道	dadao	1272
 东经	dongjing	1271
 友	you	1271
-干什么	ganshenme	1270
 古人	guren	1270
 商城	shangcheng	1270
 回归	huigui	1270
@@ -6932,7 +6958,6 @@
 现已	xianyi	1053
 姜	jiang	1053
 共产国际	gongchanguoji	1052
-对不起	duibuqi	1052
 即可	jike	1052
 喇嘛	lama	1052
 打着	dazhe	1052
@@ -8396,7 +8421,6 @@
 傝	tan	830
 敝	bi	830
 韦	wei	830
-不好意思	buhaoyisi	829
 南昌	nanchang	829
 定居	dingju	829
 攻势	gongshi	829
@@ -8897,7 +8921,6 @@
 个股	gegu	774
 敦煌	dunhuang	774
 清新	qingxin	774
-请问	qingwen	774
 博	bo	774
 桑	sang	774
 天河机场	tianhejichang	773
@@ -10682,7 +10705,6 @@
 选定	xuanding	610
 锦州	jinzhou	610
 初级阶段	chujijieduan	609
-好不好	haobuhao	609
 棉纺织	mianfangzhi	609
 农奴	nongnu	609
 城池	chengchi	609
@@ -16236,7 +16258,6 @@
 传球	chuanqiu	343
 免于	mianyu	343
 兔子	tuzi	343
-再见	zaijian	343
 堂屋	tangwu	343
 岭南	lingnan	343
 巴东	badong	343
@@ -21888,7 +21909,6 @@
 大酒店	dajiudian	237
 孟加拉	mengjiala	237
 攻击机	gongjiji	237
-没关系	meiguanxi	237
 第六章	diliuzhang	237
 螺旋桨	luoxuanjiang	237
 韦一笑	weiyixiao	237
@@ -73672,7 +73692,6 @@
 明远	mingyuan	24
 昭宗	zhaozong	24
 显摆	xianbai	24
-晚安	wanan	24
 晚景	wanjing	24
 晶态	jingtai	24
 月票	yuepiao	24
@@ -136003,7 +136022,6 @@
 什么地方	shenmedifang	1
 什么好说	shenmehaoshuo	1
 什么意思	shenmeyisi	1
-什么时候	shenmeshihou	1
 什伍东西	shiwudongxi	1
 什围伍攻	shiweiwugong	1
 什袭以藏	shixiyicang	1
@@ -145182,7 +145200,6 @@
 好丹非素	haodanfeisu	1
 好为事端	haoweishiduan	1
 好为人师	haoweirenshi	1
-好久不见	haojiubujian	1
 好乾好羞	haoqianhaoxiu	1
 好争吵地	haozhengchaode	1
 好事多悭	haoshiduoqian	1
@@ -180534,7 +180551,6 @@
 不受用	bushouyong	1
 不变地	bubiande	1
 不变量	bubianliang	1
-不可以	bukeyi	1
 不可分	bukefen	1
 不可导	bukedao	1
 不可少	bukeshao	1
@@ -180602,7 +180618,6 @@
 不定形	budingxing	1
 不定词	budingci	1
 不实地	bushide	1
-不客气	bukeqi	1
 不容口	burongkou	1
 不对劲	buduijin	1
 不对头	buduitou	1
@@ -192537,7 +192552,6 @@
 寸口脉	cunkoumai	1
 寸白军	cunbaijun	1
 寸白虫	cunbaichong	1
-对不对	duibudui	1
 对不过	duibuguo	1
 对世权	duishiquan	1
 对偶地	duioude	1
@@ -198838,7 +198852,6 @@
 旧营生	jiuyingsheng	1
 旧调子	jiudiaozi	1
 旧酒徒	jiujiutu	1
-早上好	zaoshanghao	1
 早先地	zaoxiande	1
 早午餐	zaowucan	1
 早午饭	zaowufan	1
@@ -199196,7 +199209,6 @@
 晕过去	yunguoqu	1
 晕高儿	yungaoer	1
 晚一点	wanyidian	1
-晚上好	wanshanghao	1
 晚伴儿	wanbaner	1
 晚侍生	wanshisheng	1
 晚唐体	wantangti	1
@@ -202775,7 +202787,6 @@
 没鏊头	meiaotou	1
 没长眼	meizhangyan	1
 没门儿	meimener	1
-没问题	meiwenti	1
 没雕当	meidiaodang	1
 没面子	meimianzi	1
 没面皮	meimianpi	1

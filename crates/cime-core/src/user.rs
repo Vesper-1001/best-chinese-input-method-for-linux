@@ -100,7 +100,19 @@ impl UserModel {
 
         let tmp = path.with_extension("tmp");
         {
-            let mut file = File::create(&tmp)?;
+            let mut options = fs::OpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options.open(&tmp)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
+            }
             for (text, count) in items.into_iter().take(MAX_SAVED_ENTRIES) {
                 writeln!(file, "{text}\t{count}")?;
             }
@@ -137,6 +149,24 @@ mod tests {
         model.record("你好");
         assert!(model.bonus("你好") > 1.0);
         assert_eq!(model.count("你好"), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saved_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("cime-user-mode-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("user.tsv");
+
+        let mut model = UserModel::load(&path);
+        model.record("你好");
+        model.save().unwrap();
+
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

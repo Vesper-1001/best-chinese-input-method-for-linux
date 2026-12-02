@@ -30,3 +30,10 @@ SOFTWARE.
 
 The generated files are distributed under the same MIT terms. The CIME source
 code itself is licensed under Apache-2.0; see `LICENSE`.
+
+## Curated boost list
+
+`data/boost.tsv` is original to CIME and licensed under Apache-2.0. It contains
+common conversational phrases and synthetic frequencies used to bootstrap
+ranking for sentence-level patterns that a unigram corpus cannot score
+correctly. It contains no copied corpus text.

@@ -5,6 +5,7 @@ Sources:
   * phrase-pinyin-data  (MIT) - phrase -> Pinyin
   * pinyin-data         (MIT) - character -> Pinyin readings
   * jieba               (MIT) - word frequencies
+  * data/boost.tsv      (Apache-2.0) - curated sentence-level phrases
 
 The output is a UTF-8 TSV with three columns: text, toneless Pinyin, frequency.
 """
@@ -128,6 +129,27 @@ def load_char_readings(path: Path) -> dict[str, list[str]]:
     return readings
 
 
+def load_boost(path: Path) -> list[tuple[str, str, int]]:
+    rows: list[tuple[str, str, int]] = []
+    for line in read_text(path).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 3:
+            print(f"warning: bad boost row: {line}", file=sys.stderr)
+            continue
+        word = parts[0].strip()
+        pinyin = toneless(parts[1])
+        try:
+            freq = int(parts[2])
+        except ValueError:
+            continue
+        if is_cjk_word(word) and pinyin and freq > 0:
+            rows.append((word, pinyin, freq))
+    return rows
+
+
 def load_frequencies(path: Path) -> list[tuple[str, int]]:
     words: list[tuple[str, int]] = []
     for line in read_text(path).splitlines():
@@ -160,6 +182,7 @@ def build(
     phrase_path: Path,
     char_path: Path,
     freq_path: Path,
+    boost_path: Path,
     out_path: Path,
     seed_path: Path,
     top: int,
@@ -168,6 +191,7 @@ def build(
     phrases = load_phrases(phrase_path)
     readings = load_char_readings(char_path)
     frequencies = load_frequencies(freq_path)
+    boosts = load_boost(boost_path) if boost_path.exists() else []
 
     print(
         f"loaded {len(phrases):,} phrases, {len(readings):,} characters, "
@@ -195,6 +219,11 @@ def build(
     for word, pinyin in phrases.items():
         if word not in seen_words:
             add(word, pinyin, 1)
+
+    # Curated sentence-level patterns. These are intentionally synthetic:
+    # a unigram corpus cannot rank "你好吗" above "你 + 号码" without them.
+    for word, pinyin, freq in boosts:
+        add(word, pinyin, freq)
 
     # Every character reading, so rare characters are reachable too.
     char_freq = {word: freq for word, freq in frequencies if len(word) == 1}
@@ -237,6 +266,7 @@ def main() -> int:
     parser.add_argument("--phrase-file", type=Path)
     parser.add_argument("--char-file", type=Path)
     parser.add_argument("--freq-file", type=Path)
+    parser.add_argument("--boost-file", type=Path, default=Path("data/boost.tsv"))
     parser.add_argument("--out", type=Path, default=Path("data/dict.tsv"))
     parser.add_argument("--seed-out", type=Path, default=Path("data/seed.tsv"))
     parser.add_argument("--top", type=int, default=120_000)
@@ -252,6 +282,7 @@ def main() -> int:
         phrase_path=phrase_path,
         char_path=char_path,
         freq_path=freq_path,
+        boost_path=args.boost_file,
         out_path=args.out,
         seed_path=args.seed_out,
         top=args.top,

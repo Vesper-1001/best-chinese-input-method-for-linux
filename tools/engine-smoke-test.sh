@@ -6,6 +6,11 @@
 # CommitText contains 你好.
 set -euo pipefail
 
+XDG_RUNTIME_DIR="$(mktemp -d)"
+export XDG_RUNTIME_DIR
+chmod 700 "$XDG_RUNTIME_DIR"
+trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+
 BIN="${CIME_IBUS_BIN:-$PWD/target/release/cime-ibus}"
 DICT="${CIME_DICT:-$PWD/data/seed.tsv}"
 
@@ -58,13 +63,18 @@ gdbus monitor --address "$IBUS_ADDRESS" --dest io.github.vesper.CIME \
 MONITOR_PID=$!
 sleep 0.2
 
-ENGINE_PATH="$(gdbus call --address "$IBUS_ADDRESS" \
+RAW_ENGINE="$(gdbus call --address "$IBUS_ADDRESS" \
   --dest io.github.vesper.CIME \
   --object-path /org/freedesktop/IBus/Factory \
-  --method org.freedesktop.IBus.Factory.CreateEngine cime \
-  | sed -E "s/^\('([^']+)',\)$/\1/")"
+  --method org.freedesktop.IBus.Factory.CreateEngine cime)"
+# gdbus prints object paths as `(objectpath '/...',)` on recent GLib and as
+# `('/...',)` on older versions. Accept both.
+ENGINE_PATH="$(printf '%s\n' "$RAW_ENGINE" | sed -E "s/.*objectpath '([^']+)'.*/\1/")"
+if [[ "$ENGINE_PATH" == "$RAW_ENGINE" ]]; then
+  ENGINE_PATH="$(printf '%s\n' "$RAW_ENGINE" | sed -E "s/^\('([^']+)',\)$/\1/")"
+fi
 echo "engine object: $ENGINE_PATH"
-[[ -n "$ENGINE_PATH" ]]
+[[ -n "$ENGINE_PATH" && "$ENGINE_PATH" != "$RAW_ENGINE" ]]
 
 # n i h a o <space>
 for keyval in 0x6e 0x69 0x68 0x61 0x6f 0x20; do

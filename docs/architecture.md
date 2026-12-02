@@ -9,7 +9,8 @@ crates/
   cime-ibus/   Linux IBus engine (pure Rust D-Bus)
 data/
   dict.tsv     generated 500k-entry dictionary
-  seed.tsv     6k-entry subset for tests and quick demos
+  seed.tsv     20k-entry subset for tests and quick demos
+  boost.tsv    curated sentence-level phrases (Apache-2.0)
 tools/
   build_dict.py        open-data → TSV pipeline
   engine-smoke-test.sh direct D-Bus protocol test
@@ -75,6 +76,12 @@ prefers words over character-by-character spellings; the single-character
 penalty prevents a common character from beating an equally plausible word.
 This is intentionally simple and easy to tune. A bigram model and a
 context-aware segmenter are the next quality step.
+
+A small, auditable boost list (`data/boost.tsv`) adds sentence-level patterns
+that a unigram corpus cannot rank correctly. For example, without it `nihaoma`
+is segmented as 你 + 号码 because 号码 is a common two-character word. The
+boost list is deliberately tiny and versioned; it is not a substitute for a
+proper language model.
 
 The longest coverable prefix is used when the buffer ends in an incomplete
 syllable. For example, `nihaoz` yields 你好 with `consumed = 5`; selecting it
