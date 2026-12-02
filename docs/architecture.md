@@ -143,6 +143,32 @@ and `n/l` merging is aggressive. A syllable-indexed fuzzy closure (the planned
 v0.2 refactor) will remove those false positives. The fuzzy trie is not built
 until first use, so fuzzy-off startup and memory are unchanged.
 
+## Double Pinyin
+
+Four schemes are supported: 自然码 (`ziranma`), 小鹤 (`flypy`), 微软 (`mspy`)
+and ABC (`abc`). The tables are independently authored from public initial /
+final key descriptions; no GPL Rime schema text is copied.
+
+The decoder consumes two raw code bytes at a time and emits the corresponding
+full-Pinyin syllable. It records:
+
+- `raw_end`: decoded offset → raw code offset, so `consumed` remains a raw-code
+  length and selecting a prefix leaves the rest of the code in the buffer;
+- `boundaries`: decoded syllable ends, which are mandatory dictionary-entry
+  boundaries. This is why `xiaj` (`xi` + `an`) can select 西安 but not the
+  single-syllable 先, and why `xm` still selects 先;
+- `aligned`: only syllable ends are legal DP positions.
+
+The existing trie, beam search, coverage penalty and user model are reused; the
+only new input path is decoding. `;` is accepted as the Microsoft `ing` final
+key (`bzj;` → 北京). Double Pinyin is opted in with
+`cime --double-pinyin flypy` or `CIME_DOUBLE_PINYIN=flypy`.
+
+Known limits: `lo`/`luo` share a code and the more frequent syllable wins; the
+full-Pinyin erhua rewrite is disabled in this mode (type the `er` code); fuzzy
+matching is full-Pinyin-only for now; the preedit shows the raw code rather than
+the decoded Pinyin.
+
 ## User model
 
 `UserModel` is a `HashMap<String, u64>` persisted as `text<TAB>count`. It is

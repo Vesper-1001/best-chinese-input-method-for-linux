@@ -3,7 +3,9 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use cime_core::{Candidate, DEFAULT_PAGE_SIZE, Dictionary, Engine, Selection, UserModel};
+use cime_core::{
+    Candidate, DEFAULT_PAGE_SIZE, Dictionary, DoublePinyinScheme, Engine, Selection, UserModel,
+};
 use log::warn;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{ObjectPath, Value};
@@ -68,6 +70,12 @@ impl CimeEngine {
     fn new(dict: Arc<Dictionary>, user: Arc<Mutex<UserModel>>) -> Self {
         let mut core = Engine::new(dict, user);
         core.set_page_size(DEFAULT_PAGE_SIZE);
+        if let Ok(value) = std::env::var("CIME_DOUBLE_PINYIN") {
+            match DoublePinyinScheme::from_name(&value) {
+                Some(scheme) => core.set_double_pinyin(Some(scheme)),
+                None => warn!("unknown CIME_DOUBLE_PINYIN scheme: {value}"),
+            }
+        }
         if std::env::var("CIME_FUZZY").is_ok_and(|value| {
             matches!(
                 value.to_ascii_lowercase().as_str(),
@@ -143,6 +151,18 @@ impl CimeEngine {
             return Ok(false);
         }
         if state & ACCEL_MASK != 0 {
+            return Ok(false);
+        }
+
+        // Microsoft double Pinyin uses `;` as the `ing` final key.
+        if keyval == 0x3b
+            && self.core.double_pinyin_scheme() == Some(DoublePinyinScheme::Mspy)
+            && !self.core.buffer().is_empty()
+        {
+            if self.core.push_char(';') {
+                self.refresh(&se).await;
+                return Ok(true);
+            }
             return Ok(false);
         }
 

@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use cime_core::{
-    DEFAULT_PAGE_SIZE, Dictionary, Engine, Selection, UserModel, default_dict_candidates,
-    default_user_path,
+    DEFAULT_PAGE_SIZE, Dictionary, DoublePinyinScheme, Engine, Selection, UserModel,
+    default_dict_candidates, default_user_path,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut interactive = false;
     let mut learn = false;
     let mut fuzzy = false;
+    let mut double_pinyin: Option<DoublePinyinScheme> = None;
     let mut query: Vec<String> = Vec::new();
 
     let mut args = env::args().skip(1);
@@ -34,6 +35,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--interactive" | "-i" => interactive = true,
             "--learn" => learn = true,
             "--fuzzy" => fuzzy = true,
+            "--double-pinyin" => {
+                let value = args.next().ok_or("--double-pinyin requires a scheme")?;
+                double_pinyin = Some(
+                    DoublePinyinScheme::from_name(&value)
+                        .ok_or("scheme must be ziranma, flypy, mspy, or abc")?,
+                );
+            }
             "--help" | "-h" => {
                 usage();
                 return Ok(());
@@ -74,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut engine = Engine::new(dictionary, Arc::new(Mutex::new(user)));
     engine.set_page_size(DEFAULT_PAGE_SIZE);
+    engine.set_double_pinyin(double_pinyin);
     engine.set_fuzzy(fuzzy);
 
     if interactive {
@@ -216,6 +225,7 @@ fn usage() {
     println!("    -i, --interactive  start a query REPL");
     println!("        --learn        persist selected candidates");
     println!("        --fuzzy        enable fuzzy Pinyin (z/zh, n/l, an/ang, ...)");
+    println!("        --double-pinyin SCHEME  ziranma | flypy | mspy | abc");
     println!("    -h, --help         show this help");
     println!("    -V, --version      show the version");
 }

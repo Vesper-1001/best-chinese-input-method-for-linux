@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::dict::Dictionary;
+use crate::double_pinyin::{DecodedInput, DoublePinyinScheme};
 use crate::fuzzy::FuzzyInput;
 use crate::user::UserModel;
 
@@ -93,6 +94,7 @@ pub struct Engine {
     max_candidates: usize,
     selections_since_save: u32,
     fuzzy: bool,
+    double_pinyin: Option<DoublePinyinScheme>,
 }
 
 impl Engine {
@@ -107,7 +109,20 @@ impl Engine {
             max_candidates: MAX_CANDIDATES,
             selections_since_save: 0,
             fuzzy: false,
+            double_pinyin: None,
         }
+    }
+
+    /// Switch between full Pinyin (None) and a double-Pinyin scheme.
+    pub fn set_double_pinyin(&mut self, scheme: Option<DoublePinyinScheme>) {
+        if self.double_pinyin != scheme {
+            self.double_pinyin = scheme;
+            self.recompute();
+        }
+    }
+
+    pub fn double_pinyin_scheme(&self) -> Option<DoublePinyinScheme> {
+        self.double_pinyin
     }
 
     /// Enable or disable the opt-in fuzzy-Pinyin trie. The trie is built
@@ -180,6 +195,19 @@ impl Engine {
                 return true;
             }
             self.buffer.push('\'');
+            self.recompute();
+            return true;
+        }
+
+        // Microsoft double Pinyin uses `;` as the final key for `ing`.
+        if c == ';' {
+            if self.double_pinyin.is_none() {
+                return false;
+            }
+            if self.buffer.len() >= MAX_BUFFER_LEN {
+                return false;
+            }
+            self.buffer.push(';');
             self.recompute();
             return true;
         }
@@ -366,22 +394,34 @@ impl Engine {
         }
 
         let clean = CleanInput::new(&self.buffer);
-        if clean.bytes.is_empty() {
+        let input = if let Some(scheme) = self.double_pinyin {
+            let decoded = DecodedInput::new(self.buffer.as_bytes(), self.dict.double_table(scheme));
+            MatchInput {
+                bytes: decoded.bytes,
+                raw_end: decoded.raw_end,
+                boundaries: decoded.boundaries,
+                aligned: decoded.aligned,
+            }
+        } else {
+            clean.to_match_input()
+        };
+        if input.bytes.is_empty() {
             return Vec::new();
         }
 
-        let mut candidates = self.generate_for(&clean);
+        let mut candidates = self.generate_for(&input);
 
         // Erhua: `nar`, `yidianr` and similar inputs should also try the
-        // explicit `-er` form (`naer`, `yidianer`). Only full matches are
-        // useful; a partial alternate would consume the wrong bytes.
-        if clean.bytes.len() > 1 && clean.bytes.ends_with(b"r") {
+        // explicit `-er` form (`naer`, `yidianer`). Only full Pinyin inputs
+        // use this rewrite; double Pinyin users type the `er` code directly.
+        if self.double_pinyin.is_none() && clean.bytes.len() > 1 && clean.bytes.ends_with(b"r") {
             let mut alternate = clean.bytes.clone();
             alternate.insert(alternate.len() - 1, b'e');
             let alternate = CleanInput::from_clean_bytes(alternate);
             let alternate_len = alternate.bytes.len();
+            let alternate_input = alternate.to_match_input();
 
-            for mut candidate in self.generate_for(&alternate) {
+            for mut candidate in self.generate_for(&alternate_input) {
                 if candidate.consumed == alternate_len {
                     candidate.consumed = self.buffer.len();
                     candidate.score -= ERHUA_PENALTY;
@@ -397,8 +437,8 @@ impl Engine {
         candidates
     }
 
-    fn generate_for(&self, clean: &CleanInput) -> Vec<Candidate> {
-        let input = clean.bytes.as_slice();
+    fn generate_for(&self, matched: &MatchInput) -> Vec<Candidate> {
+        let input = matched.bytes.as_slice();
         let n = input.len();
         if n == 0 {
             return Vec::new();
@@ -412,14 +452,15 @@ impl Engine {
         });
 
         let user = self.user();
-        let fuzzy_input = if self.fuzzy && clean.apostrophes.is_empty() {
-            Some(FuzzyInput::new(input))
-        } else {
-            None
-        };
+        let fuzzy_input =
+            if self.fuzzy && self.double_pinyin.is_none() && matched.boundaries.is_empty() {
+                Some(FuzzyInput::new(input))
+            } else {
+                None
+            };
 
         for i in 0..n {
-            if dp[i].is_empty() {
+            if !matched.aligned[i] || dp[i].is_empty() {
                 continue;
             }
             prune(&mut dp[i], BEAM);
@@ -430,8 +471,11 @@ impl Engine {
                 .matches_at(input, i)
                 .into_iter()
                 .filter_map(|(end, entry_index)| {
+                    if !matched.aligned[end] {
+                        return None;
+                    }
                     let entry = &self.dict.entries()[entry_index as usize];
-                    if !entry.allows_boundaries(&clean.apostrophes, i, end) {
+                    if !entry.allows_boundaries(&matched.boundaries, i, end) {
                         return None;
                     }
                     let word_score = entry.log_freq - WORD_INSERTION_PENALTY
@@ -452,7 +496,7 @@ impl Engine {
                     else {
                         continue;
                     };
-                    if clean_end <= i {
+                    if clean_end <= i || !matched.aligned[clean_end] {
                         continue;
                     }
                     let entry = &self.dict.entries()[entry_index as usize];
@@ -493,15 +537,18 @@ impl Engine {
         }
 
         // Every reachable end is a candidate source. Shorter ends remain
-        // selectable but pay a coverage penalty, so `nihaom` keeps 你好
-        // (consumed 5) while `nihaoma` still prefers 你好吗.
-        let raw_len = clean.raw_end[n];
+        // selectable but pay a coverage penalty, so `nihaom` keeps 你好 and
+        // `xmj` keeps 先 while a trailing incomplete double-Pinyin code stays.
+        let raw_len = self.buffer.len();
         let mut out = Vec::new();
         for (end, hypotheses) in dp.iter().enumerate().skip(1) {
-            if hypotheses.is_empty() {
+            if hypotheses.is_empty() || !matched.aligned[end] {
                 continue;
             }
-            let consumed = clean.raw_end[end];
+            let consumed = matched.raw_end[end];
+            if consumed == 0 {
+                continue;
+            }
             let coverage = COVERAGE_PENALTY * raw_len.saturating_sub(consumed) as f64;
             for hypothesis in hypotheses {
                 let mut text = String::new();
@@ -525,6 +572,19 @@ impl Drop for Engine {
     fn drop(&mut self) {
         let _ = self.flush_user();
     }
+}
+
+/// Decoded/cleaned bytes plus the offset and boundary information the matcher
+/// needs.
+struct MatchInput {
+    bytes: Vec<u8>,
+    raw_end: Vec<usize>,
+    /// Mandatory entry boundaries: apostrophes for full Pinyin, decoded
+    /// syllable ends for double Pinyin.
+    boundaries: Vec<usize>,
+    /// Legal DP start/end positions. All positions for full Pinyin; only
+    /// syllable ends for double Pinyin.
+    aligned: Vec<bool>,
 }
 
 /// The buffer without apostrophes, plus the information needed to map clean
@@ -569,6 +629,15 @@ impl CleanInput {
             bytes,
             raw_end,
             apostrophes: Vec::new(),
+        }
+    }
+
+    fn to_match_input(&self) -> MatchInput {
+        MatchInput {
+            bytes: self.bytes.clone(),
+            raw_end: self.raw_end.clone(),
+            boundaries: self.apostrophes.clone(),
+            aligned: vec![true; self.bytes.len() + 1],
         }
     }
 }
@@ -703,6 +772,86 @@ mod tests {
         let dict = Arc::new(Dictionary::from_reader(Cursor::new(data)).unwrap());
         let user = Arc::new(Mutex::new(UserModel::in_memory()));
         Engine::new(dict, user)
+    }
+
+    fn double_engine(scheme: DoublePinyinScheme) -> Engine {
+        let data = "\
+你\tni\t100000\tni
+好\thao\t80000\thao
+你好\tnihao\t50000\tni hao
+中\tzhong\t70000\tzhong
+国\tguo\t60000\tguo
+中国\tzhongguo\t45000\tzhong guo
+西\txi\t25000\txi
+安\tan\t20000\tan
+西安\txian\t18000\txi an
+先\txian\t30000\txian
+北\tbei\t30000\tbei
+京\tjing\t30000\tjing
+北京\tbeijing\t20000\tbei jing
+天\ttian\t30000\ttian
+门\tmen\t30000\tmen
+天安门\ttiananmen\t10000\ttian an men
+";
+        let dict = Arc::new(Dictionary::from_reader(Cursor::new(data)).unwrap());
+        let user = Arc::new(Mutex::new(UserModel::in_memory()));
+        let mut engine = Engine::new(dict, user);
+        engine.set_double_pinyin(Some(scheme));
+        engine
+    }
+
+    #[test]
+    fn double_pinyin_decodes_all_four_schemes() {
+        let mut flypy = double_engine(DoublePinyinScheme::Flypy);
+        flypy.push_str("nihc");
+        assert_eq!(flypy.candidates()[0].text, "你好");
+        assert_eq!(flypy.candidates()[0].consumed, 4);
+        flypy.clear();
+        flypy.push_str("vsgo");
+        assert_eq!(flypy.candidates()[0].text, "中国");
+        flypy.clear();
+        flypy.push_str("xm");
+        assert_eq!(flypy.candidates()[0].text, "先");
+        flypy.clear();
+        flypy.push_str("xiaj");
+        assert_eq!(flypy.candidates()[0].text, "西安");
+        assert!(!flypy.candidates().iter().any(|c| c.text == "先"));
+        flypy.clear();
+        flypy.push_str("bwjk");
+        assert_eq!(flypy.candidates()[0].text, "北京");
+        flypy.clear();
+        flypy.push_str("tmajmf");
+        assert_eq!(flypy.candidates()[0].text, "天安门");
+
+        let mut zrm = double_engine(DoublePinyinScheme::Ziranma);
+        zrm.push_str("nihk");
+        assert_eq!(zrm.candidates()[0].text, "你好");
+        zrm.clear();
+        zrm.push_str("bzjy");
+        assert_eq!(zrm.candidates()[0].text, "北京");
+
+        let mut ms = double_engine(DoublePinyinScheme::Mspy);
+        ms.push_str("bzj;");
+        assert_eq!(ms.buffer(), "bzj;");
+        assert_eq!(ms.candidates()[0].text, "北京");
+        ms.clear();
+        ms.push_str("xioj");
+        assert_eq!(ms.candidates()[0].text, "西安");
+
+        let mut abc = double_engine(DoublePinyinScheme::Abc);
+        abc.push_str("asgo");
+        assert_eq!(abc.candidates()[0].text, "中国");
+        abc.clear();
+        abc.push_str("bqjy");
+        assert_eq!(abc.candidates()[0].text, "北京");
+    }
+
+    #[test]
+    fn double_pinyin_is_opt_in() {
+        let mut engine = double_engine(DoublePinyinScheme::Flypy);
+        engine.set_double_pinyin(None);
+        engine.push_str("nihc");
+        assert!(!engine.candidates().iter().any(|c| c.text == "你好"));
     }
 
     #[test]

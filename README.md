@@ -36,6 +36,9 @@ extend. CIME starts from a different baseline:
 - **Opt-in fuzzy Pinyin**: z/zh, c/ch, s/sh, n/l, an/ang, en/eng, in/ing,
   with exact matches ranked first. Enable it with `cime --fuzzy` or
   `CIME_FUZZY=1` in the IBus daemon environment.
+- **Table-driven double Pinyin**: 自然码, 小鹤, 微软 and ABC. Use
+  `cime --double-pinyin flypy`, or `CIME_DOUBLE_PINYIN=flypy` for IBus.
+  Raw-code consumption and decoded syllable boundaries are preserved.
 - **User learning**: chosen candidates rise in the ranking and are persisted.
 - **IBus engine** for GNOME/Wayland and X11, with preedit, candidate window,
   paging, number selection, and Chinese punctuation.
@@ -43,9 +46,8 @@ extend. CIME starts from a different baseline:
 - A test suite that runs on Linux and Windows, plus IBus protocol smoke-test
   scripts (`tools/*-smoke-test.sh`).
 
-Not there yet: syllable-aware fuzzy Pinyin, double Pinyin, Wubi,
-bigram/trigram language models, Fcitx5, custom candidate themes, and distro
-packages.
+Not there yet: syllable-aware fuzzy Pinyin, Wubi, bigram/trigram language
+models, Fcitx5, custom candidate themes, and distro packages.
 
 ## Install (Linux)
 
@@ -78,6 +80,9 @@ Fuzzy Pinyin is opt-in. For the IBus engine, add
 `Environment="CIME_FUZZY=1"` to the IBus systemd drop-in (or export it in the
 daemon environment) and restart IBus. The CLI uses `--fuzzy`.
 
+Double Pinyin is also opt-in: set `CIME_DOUBLE_PINYIN=flypy` (or `ziranma`,
+`mspy`, `abc`) for IBus, or run `cime --double-pinyin flypy nihc`.
+
 Uninstall system-wide with `sudo bash scripts/uninstall.sh --system`. For a
 per-user install use `bash scripts/uninstall.sh --purge` (`--purge` also
 removes the dictionary and learning data; omit it to keep learning data).
@@ -87,6 +92,7 @@ removes the dictionary and learning data; omit it to keep learning data).
 ```bash
 cargo run -p cime-cli -- --dict data/seed.tsv nihao
 cargo run -p cime-cli -- --dict data/seed.tsv --interactive
+cargo run -p cime-cli -- --dict data/seed.tsv --double-pinyin flypy nihc
 ```
 
 The CLI is also useful for checking ranking changes:

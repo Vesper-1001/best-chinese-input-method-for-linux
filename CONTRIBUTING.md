@@ -28,6 +28,7 @@ cargo test --workspace
 cargo run -p cime-cli -- --dict data/seed.tsv --interactive
 cargo run --release -p cime-core --example bench -- data/dict.tsv
 cargo run -p cime-cli -- --dict data/seed.tsv --fuzzy zongguo
+cargo run -p cime-cli -- --dict data/seed.tsv --double-pinyin flypy nihc
 ```
 
 ## Where to start

@@ -32,6 +32,9 @@ CIME 的出发点：
   `woaini` → 我爱你，`nihaoma` → 你好吗。
 - **可选模糊音**：z/zh、c/ch、s/sh、n/l、an/ang、en/eng、in/ing，
   精确匹配优先；CLI 用 `--fuzzy`，IBus 环境设置 `CIME_FUZZY=1`。
+- **表驱动双拼**：自然码、小鹤、微软、ABC；CLI 用
+  `--double-pinyin flypy`，IBus 环境设置 `CIME_DOUBLE_PINYIN=flypy`。
+  保留原始编码的 consumed 和解码后的音节边界。
 - **用户词频学习**：选过的候选会提升，并持久化到本地。
 - **IBus 引擎**：支持 GNOME/Wayland 和 X11，带预编辑、候选框、
   翻页、数字选择、中文标点。
@@ -39,7 +42,7 @@ CIME 的出发点：
 - Linux / Windows 测试，以及可独立运行的 IBus 协议冒烟测试脚本
   （`tools/*-smoke-test.sh`）。
 
-还没做：音节级模糊音、双拼、五笔、二元/三元语言模型、Fcitx5、
+还没做：音节级模糊音、五笔、二元/三元语言模型、Fcitx5、
 候选框主题、发行版打包。
 
 ## 安装（Linux）
@@ -71,6 +74,9 @@ sudo bash scripts/install.sh --system --no-build
 `Environment="CIME_FUZZY=1"`（或导出到 daemon 环境）并重启 IBus；
 CLI 用 `--fuzzy`。
 
+双拼同样默认关闭：IBus 设置 `CIME_DOUBLE_PINYIN=flypy`（或 `ziranma`、
+`mspy`、`abc`），CLI 用 `cime --double-pinyin flypy nihc`。
+
 卸载：系统级用 `sudo bash scripts/uninstall.sh --system`；
 用户级用 `bash scripts/uninstall.sh --purge`（加 `--purge` 连词库和词频一起删）。
 
@@ -79,6 +85,7 @@ CLI 用 `--fuzzy`。
 ```bash
 cargo run -p cime-cli -- --dict data/seed.tsv nihao
 cargo run -p cime-cli -- --dict data/seed.tsv --interactive
+cargo run -p cime-cli -- --dict data/seed.tsv --double-pinyin flypy nihc
 ```
 
 CLI 也适合用来检查排序改动：

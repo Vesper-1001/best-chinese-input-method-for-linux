@@ -36,7 +36,9 @@ quality claims as provisional.
 - [x] Basic fuzzy Pinyin (folded trie, opt-in; `z/zh`, `c/ch`, `s/sh`, `n/l`,
       `an/ang`, `en/eng`, `in/ing`) with exact-first ranking.
 - [ ] Syllable-aware fuzzy closure to remove cross-syllable false positives.
-- [ ] Double Pinyin (自然码, 小鹤, 微软, ABC).
+- [x] Table-driven double Pinyin (自然码, 小鹤, 微软, ABC) with raw-code
+      consumption and decoded syllable boundaries.
+- [ ] Decoded-Pinyin preedit and double-Pinyin erhua aliases.
 - [ ] Better punctuation and full-width/half-width toggle.
 - [ ] Candidate paging settings and a settings file.
 - [ ] A reproducible ranking benchmark with a public sentence corpus.

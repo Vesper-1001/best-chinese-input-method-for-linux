@@ -22,6 +22,7 @@ use std::io::{self, BufRead, BufReader};
 use std::path::Path;
 use std::sync::OnceLock;
 
+use crate::double_pinyin::{DoublePinyinScheme, DoublePinyinTable};
 use crate::fuzzy::FuzzyIndex;
 use crate::pinyin::normalize_input;
 
@@ -139,6 +140,7 @@ pub struct Dictionary {
     max_key_len: usize,
     total_freq: f64,
     fuzzy: OnceLock<FuzzyIndex>,
+    double_tables: [OnceLock<DoublePinyinTable>; 4],
 }
 
 impl Dictionary {
@@ -265,6 +267,7 @@ impl Dictionary {
             max_key_len,
             total_freq,
             fuzzy: OnceLock::new(),
+            double_tables: std::array::from_fn(|_| OnceLock::new()),
         }
     }
 
@@ -274,6 +277,12 @@ impl Dictionary {
         self.fuzzy
             .get_or_init(|| FuzzyIndex::build(&self.entries))
             .matches_at(input, start)
+    }
+
+    /// Per-scheme double-Pinyin tables, built lazily on first use.
+    pub fn double_table(&self, scheme: DoublePinyinScheme) -> &DoublePinyinTable {
+        self.double_tables[scheme.index()]
+            .get_or_init(|| DoublePinyinTable::build(&self.entries, scheme))
     }
 
     /// All entries whose Pinyin starts at `start` and ends at or before the
