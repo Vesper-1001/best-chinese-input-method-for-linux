@@ -33,7 +33,9 @@ quality claims as provisional.
 ## v0.2 — input quality
 
 - [ ] Bigger, cleaner dictionary; remove archaic/duplicate entries.
-- [ ] Fuzzy Pinyin (`z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`).
+- [x] Basic fuzzy Pinyin (folded trie, opt-in; `z/zh`, `c/ch`, `s/sh`, `n/l`,
+      `an/ang`, `en/eng`, `in/ing`) with exact-first ranking.
+- [ ] Syllable-aware fuzzy closure to remove cross-syllable false positives.
 - [ ] Double Pinyin (自然码, 小鹤, 微软, ABC).
 - [ ] Better punctuation and full-width/half-width toggle.
 - [ ] Candidate paging settings and a settings file.

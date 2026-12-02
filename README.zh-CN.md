@@ -30,6 +30,8 @@ CIME 的出发点：
 - 拼音 → 中文，内置 **约 50 万词条**（词、短语、pinyin-data 中可用的汉字读音）。
 - **整句组合**：beam search 在词库上找最优切分，
   `woaini` → 我爱你，`nihaoma` → 你好吗。
+- **可选模糊音**：z/zh、c/ch、s/sh、n/l、an/ang、en/eng、in/ing，
+  精确匹配优先；CLI 用 `--fuzzy`，IBus 环境设置 `CIME_FUZZY=1`。
 - **用户词频学习**：选过的候选会提升，并持久化到本地。
 - **IBus 引擎**：支持 GNOME/Wayland 和 X11，带预编辑、候选框、
   翻页、数字选择、中文标点。
@@ -37,8 +39,8 @@ CIME 的出发点：
 - Linux / Windows 测试，以及可独立运行的 IBus 协议冒烟测试脚本
   （`tools/*-smoke-test.sh`）。
 
-还没做：模糊音、双拼、五笔、二元/三元语言模型、Fcitx5、候选框主题、
-发行版打包。
+还没做：音节级模糊音、双拼、五笔、二元/三元语言模型、Fcitx5、
+候选框主题、发行版打包。
 
 ## 安装（Linux）
 
@@ -64,6 +66,10 @@ sudo bash scripts/install.sh --system --no-build
 
 安装脚本会检测系统 IBus 缓存；如果用户级组件可能被忽略，它会提示改用
 `--system`。用户级安装可能需要注销一次，让 daemon 读到新的组件路径。
+
+模糊音默认关闭。IBus 引擎需要在 IBus 的 systemd drop-in 里加
+`Environment="CIME_FUZZY=1"`（或导出到 daemon 环境）并重启 IBus；
+CLI 用 `--fuzzy`。
 
 卸载：系统级用 `sudo bash scripts/uninstall.sh --system`；
 用户级用 `bash scripts/uninstall.sh --purge`（加 `--purge` 连词库和词频一起删）。

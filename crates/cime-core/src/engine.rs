@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::dict::Dictionary;
+use crate::fuzzy::FuzzyInput;
 use crate::user::UserModel;
 
 /// Default number of candidates shown on one page.
@@ -27,6 +28,9 @@ const SAVE_EVERY: u32 = 32;
 
 /// Ranking penalty for matching an erhua input through its `-er` form.
 const ERHUA_PENALTY: f64 = 1.0;
+
+/// Ranking penalty for a candidate that needed fuzzy Pinyin folding.
+const FUZZY_PENALTY: f64 = 4.0;
 
 /// Each unconsumed input byte is a strong signal that the candidate is not
 /// what the user meant. Keep `你好` selectable for `nihaom` without letting a
@@ -57,6 +61,9 @@ pub struct Candidate {
     /// should ignore this; it lets user learning credit composed sentences.
     #[doc(hidden)]
     pub parts: Vec<u32>,
+    /// True when at least one component came from the fuzzy-Pinyin trie.
+    #[doc(hidden)]
+    pub fuzzy: bool,
 }
 
 /// The result of committing a candidate.
@@ -72,6 +79,7 @@ struct Hypothesis {
     score: f64,
     /// Dictionary entry indices, in order.
     parts: Vec<u32>,
+    fuzzy: bool,
 }
 
 /// A Pinyin input session.
@@ -84,6 +92,7 @@ pub struct Engine {
     page_size: usize,
     max_candidates: usize,
     selections_since_save: u32,
+    fuzzy: bool,
 }
 
 impl Engine {
@@ -97,7 +106,21 @@ impl Engine {
             page_size: DEFAULT_PAGE_SIZE,
             max_candidates: MAX_CANDIDATES,
             selections_since_save: 0,
+            fuzzy: false,
         }
+    }
+
+    /// Enable or disable the opt-in fuzzy-Pinyin trie. The trie is built
+    /// lazily on the next query, so fuzzy-off engines pay nothing.
+    pub fn set_fuzzy(&mut self, enabled: bool) {
+        if self.fuzzy != enabled {
+            self.fuzzy = enabled;
+            self.recompute();
+        }
+    }
+
+    pub fn fuzzy_enabled(&self) -> bool {
+        self.fuzzy
     }
 
     /// Lock the user model without panicking if another engine panicked while
@@ -385,9 +408,15 @@ impl Engine {
         dp[0].push(Hypothesis {
             score: 0.0,
             parts: Vec::new(),
+            fuzzy: false,
         });
 
         let user = self.user();
+        let fuzzy_input = if self.fuzzy && clean.apostrophes.is_empty() {
+            Some(FuzzyInput::new(input))
+        } else {
+            None
+        };
 
         for i in 0..n {
             if dp[i].is_empty() {
@@ -396,7 +425,7 @@ impl Engine {
             prune(&mut dp[i], BEAM);
             let current = dp[i].clone();
 
-            let mut scored: Vec<(usize, u32, f64)> = self
+            let mut scored: Vec<(usize, u32, f64, bool)> = self
                 .dict
                 .matches_at(input, i)
                 .into_iter()
@@ -409,15 +438,40 @@ impl Engine {
                         + user.bonus(&entry.text)
                         + 0.12 * f64::from(entry.char_len)
                         - if entry.char_len == 1 { 0.35 } else { 0.0 };
-                    Some((end, entry_index, word_score))
+                    Some((end, entry_index, word_score, false))
                 })
                 .collect();
 
+            if let Some(folded) = &fuzzy_input
+                && let Some(canon_start) = folded.clean_to_canon.get(i).copied().flatten()
+            {
+                for (canon_end, entry_index) in
+                    self.dict.fuzzy_matches_at(&folded.bytes, canon_start)
+                {
+                    let Some(clean_end) = folded.canon_to_clean.get(canon_end).copied().flatten()
+                    else {
+                        continue;
+                    };
+                    if clean_end <= i {
+                        continue;
+                    }
+                    let entry = &self.dict.entries()[entry_index as usize];
+                    let word_score = entry.log_freq - WORD_INSERTION_PENALTY
+                        + user.bonus(&entry.text)
+                        + 0.12 * f64::from(entry.char_len)
+                        - if entry.char_len == 1 { 0.35 } else { 0.0 }
+                        - FUZZY_PENALTY;
+                    scored.push((clean_end, entry_index, word_score, true));
+                }
+            }
+
             scored.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(Ordering::Equal));
+            let mut seen = HashSet::with_capacity(scored.len());
+            scored.retain(|(end, entry_index, _, _)| seen.insert((*end, *entry_index)));
             scored.truncate(MATCH_LIMIT);
 
             let mut incoming: Vec<(usize, Vec<Hypothesis>)> = Vec::with_capacity(scored.len());
-            for (end, entry_index, word_score) in scored {
+            for (end, entry_index, word_score, from_fuzzy) in scored {
                 let mut hypotheses = Vec::with_capacity(current.len());
                 for previous in &current {
                     let mut parts = previous.parts.clone();
@@ -425,6 +479,7 @@ impl Engine {
                     hypotheses.push(Hypothesis {
                         score: previous.score + word_score,
                         parts,
+                        fuzzy: previous.fuzzy || from_fuzzy,
                     });
                 }
                 incoming.push((end, hypotheses));
@@ -458,6 +513,7 @@ impl Engine {
                     consumed,
                     score: hypothesis.score - coverage,
                     parts: hypothesis.parts.clone(),
+                    fuzzy: hypothesis.fuzzy,
                 });
             }
         }
@@ -631,6 +687,77 @@ mod tests {
         engine.push_str("nar");
         assert_eq!(engine.candidates()[0].text, "哪儿");
         assert_eq!(engine.buffer(), "nar");
+    }
+
+    fn fuzzy_engine() -> Engine {
+        let data = "\
+中国\tzhongguo\t50000\tzhong guo
+长城\tchangcheng\t20000\tchang cheng
+蓝\tlan\t1000\tlan
+南\tnan\t5000\tnan
+分\tfen\t5000\tfen
+风\tfeng\t3000\tfeng
+金\tjin\t5000\tjin
+京\tjing\t3000\tjing
+";
+        let dict = Arc::new(Dictionary::from_reader(Cursor::new(data)).unwrap());
+        let user = Arc::new(Mutex::new(UserModel::in_memory()));
+        Engine::new(dict, user)
+    }
+
+    #[test]
+    fn fuzzy_is_opt_in_and_off_by_default() {
+        let mut engine = fuzzy_engine();
+        engine.push_str("zongguo");
+        assert!(!engine.candidates().iter().any(|c| c.text == "中国"));
+        assert!(!engine.fuzzy_enabled());
+    }
+
+    #[test]
+    fn fuzzy_matches_initials_and_finals() {
+        let mut engine = fuzzy_engine();
+        engine.set_fuzzy(true);
+        engine.push_str("zongguo");
+        assert_eq!(engine.candidates()[0].text, "中国");
+        assert!(engine.candidates()[0].fuzzy);
+
+        engine.clear();
+        engine.push_str("cangcheng");
+        assert_eq!(engine.candidates()[0].text, "长城");
+    }
+
+    #[test]
+    fn fuzzy_keeps_exact_spellings_first() {
+        let mut engine = fuzzy_engine();
+        engine.set_fuzzy(true);
+
+        engine.push_str("lan");
+        assert_eq!(engine.candidates()[0].text, "蓝");
+        assert!(engine.candidates().iter().any(|c| c.text == "南"));
+
+        engine.clear();
+        engine.push_str("fen");
+        assert_eq!(engine.candidates()[0].text, "分");
+        assert!(engine.candidates().iter().any(|c| c.text == "风"));
+
+        engine.clear();
+        engine.push_str("jin");
+        assert_eq!(engine.candidates()[0].text, "金");
+        assert!(engine.candidates().iter().any(|c| c.text == "京"));
+
+        engine.clear();
+        engine.push_str("zhongguo");
+        assert_eq!(engine.candidates()[0].text, "中国");
+        assert!(!engine.candidates()[0].fuzzy);
+    }
+
+    #[test]
+    fn fuzzy_does_not_override_explicit_apostrophes() {
+        let mut engine = fuzzy_engine();
+        engine.set_fuzzy(true);
+        engine.push_str("zhong'guo");
+        assert_eq!(engine.candidates()[0].text, "中国");
+        assert!(!engine.candidates()[0].fuzzy);
     }
 
     #[test]

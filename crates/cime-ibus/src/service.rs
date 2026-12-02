@@ -68,6 +68,14 @@ impl CimeEngine {
     fn new(dict: Arc<Dictionary>, user: Arc<Mutex<UserModel>>) -> Self {
         let mut core = Engine::new(dict, user);
         core.set_page_size(DEFAULT_PAGE_SIZE);
+        if std::env::var("CIME_FUZZY").is_ok_and(|value| {
+            matches!(
+                value.to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        }) {
+            core.set_fuzzy(true);
+        }
         Self { core }
     }
 

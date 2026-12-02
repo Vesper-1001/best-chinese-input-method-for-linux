@@ -6,6 +6,7 @@
 
 mod dict;
 mod engine;
+mod fuzzy;
 mod paths;
 mod pinyin;
 mod user;

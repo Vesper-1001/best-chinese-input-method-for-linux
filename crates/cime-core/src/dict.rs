@@ -20,7 +20,9 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;
+use std::sync::OnceLock;
 
+use crate::fuzzy::FuzzyIndex;
 use crate::pinyin::normalize_input;
 
 /// One dictionary entry.
@@ -136,6 +138,7 @@ pub struct Dictionary {
     edges: HashMap<u64, u32>,
     max_key_len: usize,
     total_freq: f64,
+    fuzzy: OnceLock<FuzzyIndex>,
 }
 
 impl Dictionary {
@@ -261,7 +264,16 @@ impl Dictionary {
             edges,
             max_key_len,
             total_freq,
+            fuzzy: OnceLock::new(),
         }
+    }
+
+    /// Folded-Pinyin matches. The fuzzy trie is built on first use so the
+    /// default (fuzzy-off) engine pays no memory or startup cost.
+    pub fn fuzzy_matches_at(&self, input: &[u8], start: usize) -> Vec<(usize, u32)> {
+        self.fuzzy
+            .get_or_init(|| FuzzyIndex::build(&self.entries))
+            .matches_at(input, start)
     }
 
     /// All entries whose Pinyin starts at `start` and ends at or before the

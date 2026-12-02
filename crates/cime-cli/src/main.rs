@@ -19,6 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut dict_path: Option<PathBuf> = None;
     let mut interactive = false;
     let mut learn = false;
+    let mut fuzzy = false;
     let mut query: Vec<String> = Vec::new();
 
     let mut args = env::args().skip(1);
@@ -32,6 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--interactive" | "-i" => interactive = true,
             "--learn" => learn = true,
+            "--fuzzy" => fuzzy = true,
             "--help" | "-h" => {
                 usage();
                 return Ok(());
@@ -72,6 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut engine = Engine::new(dictionary, Arc::new(Mutex::new(user)));
     engine.set_page_size(DEFAULT_PAGE_SIZE);
+    engine.set_fuzzy(fuzzy);
 
     if interactive {
         repl(engine)?;
@@ -212,6 +215,7 @@ fn usage() {
     println!("    -d, --dict PATH    dictionary TSV to use");
     println!("    -i, --interactive  start a query REPL");
     println!("        --learn        persist selected candidates");
+    println!("        --fuzzy        enable fuzzy Pinyin (z/zh, n/l, an/ang, ...)");
     println!("    -h, --help         show this help");
     println!("    -V, --version      show the version");
 }

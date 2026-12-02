@@ -121,6 +121,28 @@ sentence, and 4.3 ms/key for 48 repeated keys, all below the 15 ms p95 target.
 Dictionary load is still the weak point (~1.0–1.3 s); a prebuilt index is the
 next performance step.
 
+## Fuzzy Pinyin (opt-in)
+
+Fuzzy mode is off by default. When enabled (`cime --fuzzy` or
+`CIME_FUZZY=1`), the first fuzzy query lazily builds a second trie over folded
+Pinyin keys:
+
+- `zh/ch/sh` → `z/c/s`
+- `ang/eng/ing` → `an/en/in`
+- `l` → `n`
+
+The input is folded with the same rules. A folded offset map converts matches
+back to clean byte offsets, so `consumed` and the multi-end search still work.
+Fuzzy matches receive a 4.0 penalty and deduplicate against exact matches; an
+exact spelling therefore stays first (`lan` → 蓝, with 南 lower). Inputs that
+contain an apostrophe skip fuzzy matching entirely, preserving explicit
+syllable boundaries.
+
+This is deliberately an approximation. Rules can cross syllable boundaries,
+and `n/l` merging is aggressive. A syllable-indexed fuzzy closure (the planned
+v0.2 refactor) will remove those false positives. The fuzzy trie is not built
+until first use, so fuzzy-off startup and memory are unchanged.
+
 ## User model
 
 `UserModel` is a `HashMap<String, u64>` persisted as `text<TAB>count`. It is
