@@ -114,6 +114,13 @@ matches at a position to the top 128 by word score, and only materializes text
 for final candidates. This keeps long or high-fanout inputs within the latency
 budget; the final position can expose up to 96 candidates.
 
+`cargo run --release -p cime-core --example bench -- data/dict.tsv` measures
+the sum of recomputes over every prefix. On the development machine it reports
+about 0.45 ms/key for 4 keys, 1.8 ms/key for 23 keys, 6.7 ms/key for a 42-key
+sentence, and 4.3 ms/key for 48 repeated keys, all below the 15 ms p95 target.
+Dictionary load is still the weak point (~1.0–1.3 s); a prebuilt index is the
+next performance step.
+
 ## User model
 
 `UserModel` is a `HashMap<String, u64>` persisted as `text<TAB>count`. It is

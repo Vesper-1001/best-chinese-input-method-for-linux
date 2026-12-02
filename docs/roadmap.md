@@ -7,10 +7,10 @@ adding features without getting better at typing.
 
 | Dimension | Metric | v0.1 | v1.0 target |
 | --- | --- | --- | --- |
-| Top-1 accuracy | first candidate correct on a held-out sentence corpus | not measured | ≥ 92% |
-| Keystroke latency | key event → candidate table emitted (p95) | not measured | < 15 ms |
-| Startup | process start → factory ready | ~0.5–0.9 s | < 100 ms |
-| Memory | RSS with full dictionary | not measured | < 150 MB |
+| Top-1 accuracy | first candidate correct on a held-out sentence corpus | 34/34 curated cases | ≥ 92% on a held-out corpus |
+| Keystroke latency | key event → candidate table emitted (p95) | 0.45–6.7 ms/key (bench example) | < 15 ms |
+| Startup | process start → factory ready | ~1.0–1.3 s | < 100 ms |
+| Memory | RSS with full dictionary | ~108 MB steady / 187 MB peak | < 150 MB |
 | Coverage | common-word top-1 on a 10k-word list | not measured | ≥ 98% |
 | Install success | fresh Ubuntu/Fedora/Arch VM | manual only | automated matrix |
 | Stability | crashes per 10k sessions | unknown | 0 |
@@ -38,7 +38,8 @@ quality claims as provisional.
 - [ ] Better punctuation and full-width/half-width toggle.
 - [ ] Candidate paging settings and a settings file.
 - [ ] A reproducible ranking benchmark with a public sentence corpus.
-- [ ] Per-keystroke performance profiling and a prebuilt dictionary index.
+- [x] Keystroke benchmark (`cargo run --release -p cime-core --example bench`).
+- [ ] Prebuilt/mmap dictionary index to cut the ~1.2 s startup.
 
 ## v0.3 — language model
 

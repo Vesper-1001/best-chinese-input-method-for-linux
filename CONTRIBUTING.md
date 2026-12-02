@@ -26,6 +26,7 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p cime-cli -- --dict data/seed.tsv --interactive
+cargo run --release -p cime-core --example bench -- data/dict.tsv
 ```
 
 ## Where to start
