@@ -41,7 +41,9 @@ if [[ "$MODE" == "system" ]]; then
   PREFIX="/usr/local"
   BIN_DIR="$PREFIX/bin"
   DATA_DIR="$PREFIX/share/cime"
-  COMPONENT_DIR="$PREFIX/share/ibus/component"
+  # /usr/share/ibus/component is scanned by default, so discovery still works
+  # on systems without a system registry cache.
+  COMPONENT_DIR="/usr/share/ibus/component"
   DOC_DIR="$PREFIX/share/doc/cime"
   CONFIG_HOME="/root/.config"
 else
@@ -59,7 +61,7 @@ fi
 
 if [[ "$BUILD" == "1" ]]; then
   if ! command -v cargo >/dev/null 2>&1; then
-    echo "cargo was not found. Install Rust 1.87+: https://rustup.rs" >&2
+    echo "cargo was not found. Install Rust 1.89+: https://rustup.rs" >&2
     exit 1
   fi
   TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/target}"
@@ -112,7 +114,11 @@ done
 "$BIN_DIR/cime-ibus" --print-component-xml > "$COMPONENT_DIR/cime.xml.new"
 mv -f "$COMPONENT_DIR/cime.xml.new" "$COMPONENT_DIR/cime.xml"
 
-COMPONENT_PATH="$COMPONENT_DIR:/usr/share/ibus/component"
+if [[ "$MODE" == "system" ]]; then
+  COMPONENT_PATH="$COMPONENT_DIR"
+else
+  COMPONENT_PATH="$COMPONENT_DIR:/usr/share/ibus/component"
+fi
 if [[ -n "${IBUS_COMPONENT_PATH:-}" ]]; then
   COMPONENT_PATH="$COMPONENT_PATH:$IBUS_COMPONENT_PATH"
 fi

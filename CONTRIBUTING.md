@@ -13,7 +13,7 @@ cargo test --workspace
 
 Requirements:
 
-- Rust 1.87+ (edition 2024).
+- Rust 1.89+ (edition 2024).
 - Linux for the IBus engine. On Windows/macOS the `cime-ibus` crate builds a
   stub, so the workspace still compiles.
 - For the Linux runtime tests: `ibus`, `dbus-x11`, `xvfb`, and

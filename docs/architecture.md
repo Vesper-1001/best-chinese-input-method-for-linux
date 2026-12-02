@@ -184,13 +184,14 @@ System-wide install (recommended, `sudo bash scripts/install.sh --system`):
 ```text
 /usr/local/bin/cime-ibus
 /usr/local/share/cime/dict.tsv
-/usr/local/share/ibus/component/cime.xml
+/usr/share/ibus/component/cime.xml
 /usr/local/share/doc/cime/{LICENSE,NOTICE.md,SOURCES.md,LICENSE-CC-BY-SA-4.0}
 ```
 
-The installer runs `ibus write-cache --system`, so the system registry cache
-contains CIME even on Fedora, where a valid system cache otherwise wins over
-user caches.
+The component is installed in the standard IBus component directory, so it is
+found even when no system registry cache exists. The installer also runs
+`ibus write-cache --system`, which keeps CIME in the system cache on Fedora,
+where a valid system cache otherwise wins over user caches.
 
 User-local install (`bash scripts/install.sh`):
 

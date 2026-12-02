@@ -42,7 +42,7 @@ CIME 的出发点：
 
 ## 安装（Linux）
 
-要求：Rust 1.87+、IBus、GNOME/IBus 桌面。
+要求：Rust 1.89+、IBus、GNOME/IBus 桌面。
 
 ```bash
 git clone https://github.com/Vesper-1001/best-chinese-input-method-for-linux.git

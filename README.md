@@ -45,7 +45,7 @@ models, Fcitx5, custom candidate themes, and distro packages.
 
 ## Install (Linux)
 
-Requirements: Rust 1.87+, IBus, and a GNOME/IBus desktop.
+Requirements: Rust 1.89+, IBus, and a GNOME/IBus desktop.
 
 ```bash
 git clone https://github.com/Vesper-1001/best-chinese-input-method-for-linux.git

@@ -29,7 +29,7 @@ if [[ "$MODE" == "system" ]]; then
   PREFIX="/usr/local"
   BIN_DIR="$PREFIX/bin"
   DATA_DIR="$PREFIX/share/cime"
-  COMPONENT_DIR="$PREFIX/share/ibus/component"
+  COMPONENT_DIR="/usr/share/ibus/component"
   DOC_DIR="$PREFIX/share/doc/cime"
   CONFIG_HOME="/root/.config"
 else
