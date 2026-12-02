@@ -36,7 +36,8 @@ extend. CIME starts from a different baseline:
 - **IBus engine** for GNOME/Wayland and X11, with preedit, candidate window,
   paging, number selection, and Chinese punctuation.
 - **CLI frontend** for debugging and scripting.
-- CI on Linux and Windows, plus a real IBus protocol smoke test on Ubuntu.
+- A test suite that runs on Linux and Windows, plus IBus protocol smoke-test
+  scripts (`tools/*-smoke-test.sh`).
 
 Not there yet: fuzzy Pinyin, double Pinyin, Wubi, bigram/trigram language
 models, Fcitx5, custom candidate themes, and distro packages.

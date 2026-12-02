@@ -34,7 +34,8 @@ CIME 的出发点：
 - **IBus 引擎**：支持 GNOME/Wayland 和 X11，带预编辑、候选框、
   翻页、数字选择、中文标点。
 - **CLI 前端**：调参、脚本、排查排序问题。
-- Linux / Windows CI，以及 Ubuntu 上真实的 IBus 协议冒烟测试。
+- Linux / Windows 测试，以及可独立运行的 IBus 协议冒烟测试脚本
+  （`tools/*-smoke-test.sh`）。
 
 还没做：模糊音、双拼、五笔、二元/三元语言模型、Fcitx5、候选框主题、
 发行版打包。

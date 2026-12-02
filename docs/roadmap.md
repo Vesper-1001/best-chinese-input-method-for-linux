@@ -26,7 +26,8 @@ quality claims as provisional.
 - [x] User frequency learning.
 - [x] Pure-Rust IBus engine.
 - [x] CLI frontend.
-- [x] CI on Linux/Windows and IBus protocol smoke tests.
+- [x] Test suite on Linux/Windows and IBus protocol smoke-test scripts.
+- [ ] Enable the GitHub Actions workflow (needs a token with `workflow` scope).
 - [x] User-local installer.
 
 ## v0.2 — input quality
