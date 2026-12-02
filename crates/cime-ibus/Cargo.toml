@@ -1,0 +1,22 @@
+[package]
+name = "cime-ibus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "IBus engine for CIME"
+
+[[bin]]
+name = "cime-ibus"
+path = "src/main.rs"
+
+[dependencies]
+cime-core = { path = "../cime-core" }
+log = "0.4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+env_logger = "0.11"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }

@@ -1,0 +1,46 @@
+# Curated conversational phrases, original to CIME (Apache-2.0).
+# Format: text<TAB>pinyin<TAB>synthetic frequency
+# These are sentence-level patterns that a unigram word corpus cannot rank
+# correctly (e.g. nihaoma -> 你 + 号码 instead of 你好吗).
+你好吗	ni hao ma	50000
+我很好	wo hen hao	40000
+谢谢你	xie xie ni	40000
+不客气	bu ke qi	30000
+对不起	dui bu qi	40000
+没关系	mei guan xi	30000
+不好意思	bu hao yi si	25000
+再见	zai jian	30000
+早上好	zao shang hao	20000
+晚上好	wan shang hao	20000
+晚安	wan an	15000
+请问	qing wen	25000
+为什么	wei shen me	40000
+怎么样	zen me yang	40000
+是不是	shi bu shi	35000
+可以吗	ke yi ma	25000
+没问题	mei wen ti	25000
+我想你	wo xiang ni	20000
+干什么	gan shen me	25000
+做什么	zuo shen me	25000
+在哪里	zai na li	25000
+多少钱	duo shao qian	25000
+什么时候	shen me shi hou	30000
+不知道	bu zhi dao	35000
+不可以	bu ke yi	20000
+有没有	you mei you	25000
+对不对	dui bu dui	20000
+好不好	hao bu hao	20000
+一起吧	yi qi ba	10000
+谢谢你啦	xie xie ni la	8000
+好久不见	hao jiu bu jian	15000
+中文	zhong wen	40000
+明年	ming nian	30000
+上海	shang hai	50000
+长城	chang cheng	30000
+哪儿	na er	30000
+那儿	na er	20000
+这儿	zhe er	25000
+花儿	hua er	20000
+玩儿	wan er	20000
+一点儿	yi dian er	25000
+一会儿	yi hui er	20000

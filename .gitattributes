@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.tsv text eol=lf
+*.xml text eol=lf
+data/dict.tsv -diff -merge linguist-generated=true
+data/seed.tsv -diff -merge linguist-generated=true
