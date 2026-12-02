@@ -207,7 +207,7 @@ User-local install (`bash scripts/install.sh`):
 $XDG_DATA_HOME/cime/dict.tsv
 $XDG_DATA_HOME/cime/user.tsv
 $XDG_DATA_HOME/ibus/component/cime.xml
-$XDG_DATA_HOME/doc/cime/...
+$PREFIX/share/doc/cime/...
 ```
 
 IBus does not scan the user component directory by default. The installer
