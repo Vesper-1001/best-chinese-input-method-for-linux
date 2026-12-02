@@ -121,7 +121,7 @@ pub fn component_xml(exec: &str) -> String {
 <component>
   <name>{BUS_NAME}</name>
   <description>CIME — fast, private Pinyin input</description>
-  <exec>{exec} --ibus</exec>
+  <exec>"{exec}" --ibus</exec>
   <version>{version}</version>
   <author>Vesper-1001</author>
   <license>Apache-2.0</license>

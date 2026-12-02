@@ -100,7 +100,7 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/d
       mkdir -p "$(dirname "$dropin")"
       cat > "$dropin" <<EOF
 [Service]
-Environment=IBUS_COMPONENT_PATH=$COMPONENT_PATH
+Environment="IBUS_COMPONENT_PATH=$COMPONENT_PATH"
 EOF
       systemctl --user daemon-reload
       systemctl --user try-restart "$unit" >/dev/null 2>&1 || true
@@ -114,7 +114,7 @@ fi
 if [[ "$PERSISTED" == "0" ]]; then
   mkdir -p "$HOME/.config/environment.d"
   cat > "$HOME/.config/environment.d/90-cime.conf" <<EOF
-IBUS_COMPONENT_PATH=$COMPONENT_PATH
+IBUS_COMPONENT_PATH="$COMPONENT_PATH"
 EOF
   echo "IBus daemon environment written to ~/.config/environment.d/90-cime.conf"
 fi
