@@ -13,7 +13,7 @@ cargo test --workspace
 
 Requirements:
 
-- Rust 1.85+ (edition 2024).
+- Rust 1.87+ (edition 2024).
 - Linux for the IBus engine. On Windows/macOS the `cime-ibus` crate builds a
   stub, so the workspace still compiles.
 - For the Linux runtime tests: `ibus`, `dbus-x11`, `xvfb`, and
@@ -52,16 +52,19 @@ more common in context.
 python3 tools/build_dict.py
 ```
 
-The script downloads pinned upstream files into `data/_sources/` (gitignored).
-If you add a new data source, document its license in `data/NOTICE.md`. We only
-accept data that is compatible with MIT/Apache-2.0 distribution.
+The script downloads pinned upstream files (commit + SHA-256) into
+`data/_sources/` (gitignored). If you add a new data source, document its
+license, commit, and hash in `data/SOURCES.md` and `data/NOTICE.md`. The
+generated dictionary is distributed under CC BY-SA 4.0 because it includes
+CC-CEDICT-derived material; do not reintroduce an MIT-only claim.
 
 ## Code style
 
 - Keep the core dependency-free. New dependencies need a clear justification.
 - Prefer small modules and explicit names over clever abstractions.
 - Add a test for every ranking or parsing behavior change.
-- Run `cargo fmt` and `cargo clippy -D warnings` before opening a PR.
+- Run `cargo fmt --all` and
+  `cargo clippy --workspace --all-targets -- -D warnings` before opening a PR.
 - Comments should explain *why*, not restate the code.
 - UI code must not panic on malformed input. The engine is on the critical
   path of every keystroke.
@@ -75,7 +78,8 @@ accept data that is compatible with MIT/Apache-2.0 distribution.
 - If the change affects IBus, mention which desktop/framework you tested
   (GNOME Wayland, GNOME X11, KDE + IBus, ...).
 - By contributing, you agree that your code is licensed under Apache-2.0 and
-  dictionary data under the upstream MIT terms.
+  that generated dictionary data remains under CC BY-SA 4.0 with the
+  attribution in `data/SOURCES.md`.
 
 ## Reporting bugs
 

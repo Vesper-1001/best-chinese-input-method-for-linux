@@ -14,20 +14,20 @@ RIME 和 IBus 智能拼音，后续路线见 [docs/roadmap.md](docs/roadmap.md)�
 Linux 上不缺能用的中文输入法，缺的是**容易改、启动快、默认隐私**的那一个。
 CIME 的出发点：
 
-- **纯 Rust，零 C 依赖。** IBus 引擎直接用 `zbus` 讲 D-Bus 协议，
-  不需要 `libibus`，也不需要 GObject。
+- **纯 Rust IBus 引擎。** 直接用 `zbus` 讲 D-Bus 协议，
+  不需要 `libibus`、GObject 或 C++ 框架。
 - **一个小核心，多个前端。** 同一个引擎同时驱动 CLI 和 IBus，
   以后接 Fcitx5、原生 Wayland 也不用重写核心。
 - **默认本地。** 没有云、没有遥测、没有账号。用户词频就是
   `~/.local/share/cime/user.tsv` 一个文本文件。
 - **可改造。** 50 万词条的 TSV 词库、能读懂的 beam search 排序器、
   Apache-2.0 代码。
-- **GNOME 原生。** IBus 本来就是 Ubuntu / GNOME 的默认框架，
-  不用改环境变量，不用为了打字换一套输入法体系。
+- **GNOME 原生。** IBus 本来就是 Ubuntu / GNOME 的默认框架，CIME 注册为
+  IBus 组件，不需要 GTK/Qt 输入模块环境变量；部分系统安装后需要注销一次。
 
 ## 现在能做什么
 
-- 拼音 → 中文，内置 **50 万词条**（词、短语、全部汉字读音）。
+- 拼音 → 中文，内置 **约 50 万词条**（词、短语、pinyin-data 中可用的汉字读音）。
 - **整句组合**：beam search 在词库上找最优切分，
   `woaini` → 我爱你，`nihaoma` → 你好吗。
 - **用户词频学习**：选过的候选会提升，并持久化到本地。
@@ -42,26 +42,31 @@ CIME 的出发点：
 
 ## 安装（Linux）
 
-要求：Rust 1.85+、IBus、GNOME/IBus 桌面。
+要求：Rust 1.87+、IBus、GNOME/IBus 桌面。
 
 ```bash
 git clone https://github.com/Vesper-1001/best-chinese-input-method-for-linux.git
 cd best-chinese-input-method-for-linux
 
-# 可选：从开放数据重新生成词库
-python3 tools/build_dict.py
+# 可选：从固定版本的开放数据重新生成词库
+# python3 tools/build_dict.py
 
-# 当前用户安装，不需要 sudo
-bash scripts/install.sh
+# 推荐：系统级安装（有系统 IBus 缓存时更可靠）
+cargo build --release --locked -p cime-ibus
+sudo bash scripts/install.sh --system --no-build
+
+# 或者当前用户安装（不需要 sudo）：
+# bash scripts/install.sh
 ```
 
 然后打开 **设置 → 键盘 → 输入源 → + → 汉语 → CIME 拼音**，
 用 `Super+Space` 切换。
 
-如果输入源列表里没有 CIME，注销再登录一次。IBus 会缓存组件，
-安装脚本需要把用户组件目录加进 daemon 的 `IBUS_COMPONENT_PATH`。
+安装脚本会检测系统 IBus 缓存；如果用户级组件可能被忽略，它会提示改用
+`--system`。用户级安装可能需要注销一次，让 daemon 读到新的组件路径。
 
-卸载：`bash scripts/uninstall.sh`（加 `--purge` 连词频一起删）。
+卸载：系统级用 `sudo bash scripts/uninstall.sh --system`；
+用户级用 `bash scripts/uninstall.sh --purge`（加 `--purge` 连词库和词频一起删）。
 
 ## 不装 IBus 也能试
 
@@ -74,9 +79,9 @@ CLI 也适合用来检查排序改动：
 
 ```text
 buffer: nihao
-page 1/5:
-> 1. 你好           score  -11.08 consumed 5
-  2. 你号           score  -13.20 consumed 5
+page 1/20:
+> 1. 你好           score   -4.66 consumed 5
+  2. 你号           score   -5.39 consumed 5
   ...
 ```
 
@@ -102,10 +107,11 @@ page 1/5:
 - `crates/cime-ibus`：纯 Rust IBus 引擎，直接实现
   `org.freedesktop.IBus.Factory` 和 `org.freedesktop.IBus.Engine`，
   自己序列化 `IBusText` / `IBusLookupTable`。
-- `data/dict.tsv`：由 MIT 协议的开放数据生成
-  （[来源与许可](data/NOTICE.md)）。
-- `tools/build_dict.py`：可复现的词库流水线。
-- `scripts/install.sh`：用户级安装、组件注册、IBus 缓存刷新、
+- `data/dict.tsv`：由固定版本的开放数据生成；因为包含 CC-CEDICT 数据，
+  合并后的词库以 **CC BY-SA 4.0** 分发（[来源](data/SOURCES.md)、
+  [署名](data/NOTICE.md)）。
+- `tools/build_dict.py`：固定 commit + SHA-256 校验的可复现词库流水线。
+- `scripts/install.sh`：用户级/系统级安装、组件注册、IBus 缓存处理、
   systemd / environment.d 持久化。
 
 ## 路线图
@@ -126,5 +132,7 @@ page 1/5:
 
 ## 许可
 
-源代码：[Apache-2.0](LICENSE)。词库数据：MIT，署名见
+源代码：[Apache-2.0](LICENSE)。生成的词库数据：
+[CC BY-SA 4.0](data/LICENSE-CC-BY-SA-4.0)（包含 CC-CEDICT 数据）。
+来源与署名见 [data/SOURCES.md](data/SOURCES.md) 和
 [data/NOTICE.md](data/NOTICE.md)。

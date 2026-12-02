@@ -2,14 +2,22 @@
 # Linux-only protocol test for the IBus engine.
 #
 # Starts a private D-Bus session, runs cime-ibus against it, creates an engine
-# through the Factory interface, types "nihao", presses space, and checks that
-# CommitText contains 你好.
+# through the Factory interface, types "nihao", presses space, and requires a
+# real CommitText signal containing 你好. A lookup-table signal alone is not
+# accepted as proof.
 set -euo pipefail
 
-XDG_RUNTIME_DIR="$(mktemp -d)"
-export XDG_RUNTIME_DIR
+TEST_HOME="$(mktemp -d)"
+export TEST_HOME
+export HOME="$TEST_HOME"
+export XDG_CONFIG_HOME="$TEST_HOME/.config"
+export XDG_CACHE_HOME="$TEST_HOME/.cache"
+export XDG_DATA_HOME="$TEST_HOME/.local/share"
+export XDG_RUNTIME_DIR="$TEST_HOME/run"
+mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+unset WAYLAND_DISPLAY 2>/dev/null || true
+trap 'rm -rf "$TEST_HOME"' EXIT
 
 BIN="${CIME_IBUS_BIN:-$PWD/target/release/cime-ibus}"
 DICT="${CIME_DICT:-$PWD/data/seed.tsv}"
@@ -32,14 +40,19 @@ dbus-run-session -- bash -s <<'INNER'
 set -euo pipefail
 
 export IBUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
-"$CIME_IBUS_BIN" --ibus >/tmp/cime-ibus.log 2>&1 &
-ENGINE_PID=$!
+SIGNALS="$TEST_HOME/signals.log"
+ENGINE_LOG="$TEST_HOME/engine.log"
 MONITOR_PID=""
+ENGINE_PID=""
+
 cleanup() {
   [[ -n "$MONITOR_PID" ]] && kill "$MONITOR_PID" 2>/dev/null || true
-  kill "$ENGINE_PID" 2>/dev/null || true
+  [[ -n "$ENGINE_PID" ]] && kill "$ENGINE_PID" 2>/dev/null || true
 }
 trap cleanup EXIT
+
+"$CIME_IBUS_BIN" --ibus >"$ENGINE_LOG" 2>&1 &
+ENGINE_PID=$!
 
 for _ in $(seq 1 100); do
   if gdbus introspect --address "$IBUS_ADDRESS" \
@@ -54,12 +67,12 @@ if ! gdbus introspect --address "$IBUS_ADDRESS" \
       --dest io.github.vesper.CIME \
       --object-path /org/freedesktop/IBus/Factory >/dev/null 2>&1; then
   echo "engine did not register its factory" >&2
-  cat /tmp/cime-ibus.log >&2 || true
+  cat "$ENGINE_LOG" >&2 || true
   exit 1
 fi
 
 gdbus monitor --address "$IBUS_ADDRESS" --dest io.github.vesper.CIME \
-  >/tmp/cime-signals.log 2>&1 &
+  >"$SIGNALS" 2>&1 &
 MONITOR_PID=$!
 sleep 0.2
 
@@ -67,8 +80,6 @@ RAW_ENGINE="$(gdbus call --address "$IBUS_ADDRESS" \
   --dest io.github.vesper.CIME \
   --object-path /org/freedesktop/IBus/Factory \
   --method org.freedesktop.IBus.Factory.CreateEngine cime)"
-# gdbus prints object paths as `(objectpath '/...',)` on recent GLib and as
-# `('/...',)` on older versions. Accept both.
 ENGINE_PATH="$(printf '%s\n' "$RAW_ENGINE" | sed -E "s/.*objectpath '([^']+)'.*/\1/")"
 if [[ "$ENGINE_PATH" == "$RAW_ENGINE" ]]; then
   ENGINE_PATH="$(printf '%s\n' "$RAW_ENGINE" | sed -E "s/^\('([^']+)',\)$/\1/")"
@@ -76,23 +87,40 @@ fi
 echo "engine object: $ENGINE_PATH"
 [[ -n "$ENGINE_PATH" && "$ENGINE_PATH" != "$RAW_ENGINE" ]]
 
-# n i h a o <space>
-for keyval in 0x6e 0x69 0x68 0x61 0x6f 0x20; do
-  gdbus call --address "$IBUS_ADDRESS" \
+send_key() {
+  local result
+  result="$(gdbus call --address "$IBUS_ADDRESS" \
     --dest io.github.vesper.CIME \
     --object-path "$ENGINE_PATH" \
-    --method org.freedesktop.IBus.Engine.ProcessKeyEvent "$keyval" 0 0 >/dev/null
+    --method org.freedesktop.IBus.Engine.ProcessKeyEvent "$1" 0 0)"
+  if [[ "$result" != "(true,)" ]]; then
+    echo "key $1 was not handled: $result" >&2
+    exit 1
+  fi
+}
+
+# n i h a o; no commit may happen before space.
+for keyval in 0x6e 0x69 0x68 0x61 0x6f; do
+  send_key "$keyval"
 done
-sleep 0.5
-
-echo "=== engine signals ==="
-cat /tmp/cime-signals.log
-
-if ! grep -q "你好" /tmp/cime-signals.log; then
-  echo "FAIL: CommitText did not contain 你好" >&2
-  cat /tmp/cime-ibus.log >&2 || true
+sleep 0.3
+if grep -q 'CommitText' "$SIGNALS"; then
+  echo "FAIL: a CommitText arrived before space" >&2
+  cat "$SIGNALS" >&2
   exit 1
 fi
 
-echo "PASS: nihao + space committed 你好"
+send_key 0x20
+sleep 0.5
+
+echo "=== engine signals ==="
+cat "$SIGNALS"
+
+if ! grep -A8 'CommitText' "$SIGNALS" | grep -q "你好"; then
+  echo "FAIL: no CommitText containing 你好" >&2
+  cat "$ENGINE_LOG" >&2 || true
+  exit 1
+fi
+
+echo "PASS: nihao + space produced a CommitText containing 你好"
 INNER

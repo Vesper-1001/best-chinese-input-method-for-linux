@@ -5,7 +5,7 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::dict::Dictionary;
 use crate::user::UserModel;
@@ -20,7 +20,29 @@ pub const MAX_CANDIDATES: usize = 96;
 const BEAM: usize = 24;
 
 /// Longest accepted Pinyin buffer, in bytes.
-const MAX_BUFFER_LEN: usize = 64;
+const MAX_BUFFER_LEN: usize = 128;
+
+/// Persist the user model after this many selections, not on every keypress.
+const SAVE_EVERY: u32 = 32;
+
+/// Ranking penalty for matching an erhua input through its `-er` form.
+const ERHUA_PENALTY: f64 = 1.0;
+
+/// Each unconsumed input byte is a strong signal that the candidate is not
+/// what the user meant. Keep `你好` selectable for `nihaom` without letting a
+/// rare full-buffer character win.
+const COVERAGE_PENALTY: f64 = 6.0;
+
+/// Cap dictionary matches considered at one input position. The full trie can
+/// return 900+ entries for syllables like `yi`; the top candidates never come
+/// from that tail, and cloning it dominates keystroke latency.
+const MATCH_LIMIT: usize = 128;
+
+/// Word insertion penalty. Subtracting `ln(total_freq)` per token (the old
+/// model) over-penalized common multi-word segmentations and let rare
+/// frequency-1 phrases win by tens of points. A fixed penalty is easier to
+/// calibrate and is the stopgap until a real LM lands.
+const WORD_INSERTION_PENALTY: f64 = 14.0;
 
 /// A ranked Chinese candidate.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +53,10 @@ pub struct Candidate {
     pub consumed: usize,
     /// Internal ranking score (higher is better).
     pub score: f64,
+    /// Dictionary entry indices used to build this candidate. Frontends
+    /// should ignore this; it lets user learning credit composed sentences.
+    #[doc(hidden)]
+    pub parts: Vec<u32>,
 }
 
 /// The result of committing a candidate.
@@ -44,8 +70,8 @@ pub struct Selection {
 #[derive(Debug, Clone)]
 struct Hypothesis {
     score: f64,
-    text: String,
-    end: usize,
+    /// Dictionary entry indices, in order.
+    parts: Vec<u32>,
 }
 
 /// A Pinyin input session.
@@ -57,6 +83,7 @@ pub struct Engine {
     selected: usize,
     page_size: usize,
     max_candidates: usize,
+    selections_since_save: u32,
 }
 
 impl Engine {
@@ -69,7 +96,16 @@ impl Engine {
             selected: 0,
             page_size: DEFAULT_PAGE_SIZE,
             max_candidates: MAX_CANDIDATES,
+            selections_since_save: 0,
         }
+    }
+
+    /// Lock the user model without panicking if another engine panicked while
+    /// holding the lock.
+    fn user(&self) -> MutexGuard<'_, UserModel> {
+        self.user
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The raw (normalized) Pinyin buffer, shown as preedit.
@@ -108,16 +144,59 @@ impl Engine {
     }
 
     /// Append one character. Returns whether the engine consumed it.
+    ///
+    /// Apostrophes are kept: they are syllable hints that `xi'an` uses to
+    /// exclude 先 in favour of 西安. A leading, doubled or trailing apostrophe
+    /// is ignored.
     pub fn push_char(&mut self, c: char) -> bool {
-        if !c.is_ascii_alphabetic() {
-            // Apostrophes are optional syllable hints; silently ignore them.
-            return c == '\'' || c == ' ';
+        if c == '\'' {
+            if self.buffer.is_empty()
+                || self.buffer.ends_with('\'')
+                || self.buffer.len() >= MAX_BUFFER_LEN
+            {
+                return true;
+            }
+            self.buffer.push('\'');
+            self.recompute();
+            return true;
+        }
+
+        // `lu:` is the common ASCII spelling of `lü`. The colon arrives as a
+        // separate key event, so rewrite the trailing `u` in place.
+        if c == ':' {
+            if self.buffer.ends_with('u') {
+                self.buffer.pop();
+                self.buffer.push('v');
+                self.recompute();
+            }
+            return true;
+        }
+
+        if c == ' ' {
+            return true;
         }
         if self.buffer.len() >= MAX_BUFFER_LEN {
             return false;
         }
 
-        self.buffer.push(c.to_ascii_lowercase());
+        if c.is_ascii_alphabetic() {
+            self.buffer.push(c.to_ascii_lowercase());
+            self.recompute();
+            return true;
+        }
+
+        // ü, tone-marked vowels, and other Unicode input are normalized to the
+        // small ASCII alphabet before entering the buffer.
+        let normalized = crate::pinyin::normalize_input(&c.to_string());
+        if normalized.is_empty() {
+            return false;
+        }
+        for letter in normalized.chars() {
+            if self.buffer.len() >= MAX_BUFFER_LEN {
+                break;
+            }
+            self.buffer.push(letter);
+        }
         self.recompute();
         true
     }
@@ -178,9 +257,25 @@ impl Engine {
         let candidate = self.candidates.get(index)?.clone();
         let consumed = candidate.consumed.min(self.buffer.len());
 
-        if let Ok(mut user) = self.user.lock() {
-            user.record(&candidate.text);
-            let _ = user.save();
+        self.selections_since_save = self.selections_since_save.saturating_add(1);
+        let should_save = self.selections_since_save >= SAVE_EVERY;
+        {
+            let mut user = self.user();
+            if candidate.parts.is_empty() {
+                user.record(&candidate.text);
+            } else {
+                for part in &candidate.parts {
+                    if let Some(entry) = self.dict.entries().get(*part as usize) {
+                        user.record(&entry.text);
+                    }
+                }
+            }
+            if should_save {
+                let _ = user.save();
+            }
+        }
+        if should_save {
+            self.selections_since_save = 0;
         }
 
         // Keep a trailing incomplete syllable so typing does not lose input.
@@ -191,6 +286,19 @@ impl Engine {
             text: candidate.text,
             consumed,
         })
+    }
+
+    /// Persist learning immediately. Frontends should call this on focus out,
+    /// disable, or shutdown; `select` only saves every `SAVE_EVERY` choices.
+    pub fn flush_user(&mut self) -> std::io::Result<()> {
+        let result = {
+            let mut user = self.user();
+            user.save()
+        };
+        if result.is_ok() {
+            self.selections_since_save = 0;
+        }
+        result
     }
 
     /// Select a candidate by its position on the current page (0-based).
@@ -230,7 +338,44 @@ impl Engine {
     }
 
     fn generate(&self) -> Vec<Candidate> {
-        let input = self.buffer.as_bytes();
+        if self.buffer.is_empty() {
+            return Vec::new();
+        }
+
+        let clean = CleanInput::new(&self.buffer);
+        if clean.bytes.is_empty() {
+            return Vec::new();
+        }
+
+        let mut candidates = self.generate_for(&clean);
+
+        // Erhua: `nar`, `yidianr` and similar inputs should also try the
+        // explicit `-er` form (`naer`, `yidianer`). Only full matches are
+        // useful; a partial alternate would consume the wrong bytes.
+        if clean.bytes.len() > 1 && clean.bytes.ends_with(b"r") {
+            let mut alternate = clean.bytes.clone();
+            alternate.insert(alternate.len() - 1, b'e');
+            let alternate = CleanInput::from_clean_bytes(alternate);
+            let alternate_len = alternate.bytes.len();
+
+            for mut candidate in self.generate_for(&alternate) {
+                if candidate.consumed == alternate_len {
+                    candidate.consumed = self.buffer.len();
+                    candidate.score -= ERHUA_PENALTY;
+                    candidates.push(candidate);
+                }
+            }
+        }
+
+        candidates.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(Ordering::Equal));
+        let mut seen = HashSet::with_capacity(candidates.len());
+        candidates.retain(|candidate| seen.insert(candidate.text.clone()));
+        candidates.truncate(self.max_candidates);
+        candidates
+    }
+
+    fn generate_for(&self, clean: &CleanInput) -> Vec<Candidate> {
+        let input = clean.bytes.as_slice();
         let n = input.len();
         if n == 0 {
             return Vec::new();
@@ -239,12 +384,10 @@ impl Engine {
         let mut dp: Vec<Vec<Hypothesis>> = vec![Vec::new(); n + 1];
         dp[0].push(Hypothesis {
             score: 0.0,
-            text: String::new(),
-            end: 0,
+            parts: Vec::new(),
         });
 
-        let total_ln = self.dict.total_freq().max(1.0).ln();
-        let user = self.user.lock().unwrap();
+        let user = self.user();
 
         for i in 0..n {
             if dp[i].is_empty() {
@@ -253,25 +396,35 @@ impl Engine {
             prune(&mut dp[i], BEAM);
             let current = dp[i].clone();
 
-            // Collect first, then extend `dp[end]`, to keep the borrow checker
-            // and the beam pruning simple.
-            let mut incoming: Vec<(usize, Vec<Hypothesis>)> = Vec::new();
-            for (end, entry_index) in self.dict.matches_at(input, i) {
-                let entry = &self.dict.entries()[entry_index as usize];
-                let word_score = entry.log_freq - total_ln
-                    + user.bonus(&entry.text)
-                    + 0.12 * f64::from(entry.char_len)
-                    - if entry.char_len == 1 { 0.35 } else { 0.0 };
+            let mut scored: Vec<(usize, u32, f64)> = self
+                .dict
+                .matches_at(input, i)
+                .into_iter()
+                .filter_map(|(end, entry_index)| {
+                    let entry = &self.dict.entries()[entry_index as usize];
+                    if !entry.allows_boundaries(&clean.apostrophes, i, end) {
+                        return None;
+                    }
+                    let word_score = entry.log_freq - WORD_INSERTION_PENALTY
+                        + user.bonus(&entry.text)
+                        + 0.12 * f64::from(entry.char_len)
+                        - if entry.char_len == 1 { 0.35 } else { 0.0 };
+                    Some((end, entry_index, word_score))
+                })
+                .collect();
 
+            scored.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(Ordering::Equal));
+            scored.truncate(MATCH_LIMIT);
+
+            let mut incoming: Vec<(usize, Vec<Hypothesis>)> = Vec::with_capacity(scored.len());
+            for (end, entry_index, word_score) in scored {
                 let mut hypotheses = Vec::with_capacity(current.len());
                 for previous in &current {
-                    let mut text = String::with_capacity(previous.text.len() + entry.text.len());
-                    text.push_str(&previous.text);
-                    text.push_str(&entry.text);
+                    let mut parts = previous.parts.clone();
+                    parts.push(entry_index);
                     hypotheses.push(Hypothesis {
                         score: previous.score + word_score,
-                        text,
-                        end,
+                        parts,
                     });
                 }
                 incoming.push((end, hypotheses));
@@ -279,42 +432,93 @@ impl Engine {
 
             for (end, hypotheses) in incoming {
                 dp[end].extend(hypotheses);
-                prune(&mut dp[end], BEAM);
+                let limit = if end == n { self.max_candidates } else { BEAM };
+                prune(&mut dp[end], limit);
             }
         }
 
-        // Prefer the full input. If the trailing syllable is incomplete, fall
-        // back to the longest prefix we can cover; the remainder stays in the
-        // buffer after a selection.
-        let end = (0..=n).rev().find(|&i| !dp[i].is_empty()).unwrap_or(0);
-        if end == 0 {
-            return Vec::new();
+        // Every reachable end is a candidate source. Shorter ends remain
+        // selectable but pay a coverage penalty, so `nihaom` keeps 你好
+        // (consumed 5) while `nihaoma` still prefers 你好吗.
+        let raw_len = clean.raw_end[n];
+        let mut out = Vec::new();
+        for (end, hypotheses) in dp.iter().enumerate().skip(1) {
+            if hypotheses.is_empty() {
+                continue;
+            }
+            let consumed = clean.raw_end[end];
+            let coverage = COVERAGE_PENALTY * raw_len.saturating_sub(consumed) as f64;
+            for hypothesis in hypotheses {
+                let mut text = String::new();
+                for part in &hypothesis.parts {
+                    text.push_str(&self.dict.entries()[*part as usize].text);
+                }
+                out.push(Candidate {
+                    text,
+                    consumed,
+                    score: hypothesis.score - coverage,
+                    parts: hypothesis.parts.clone(),
+                });
+            }
+        }
+        out
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.flush_user();
+    }
+}
+
+/// The buffer without apostrophes, plus the information needed to map clean
+/// offsets back to raw offsets and to enforce apostrophe boundaries.
+struct CleanInput {
+    bytes: Vec<u8>,
+    /// `raw_end[i]` is the raw byte offset after the first `i` clean bytes.
+    raw_end: Vec<usize>,
+    /// Clean offsets at which the user typed an apostrophe.
+    apostrophes: Vec<usize>,
+}
+
+impl CleanInput {
+    fn new(raw: &str) -> Self {
+        let mut bytes = Vec::with_capacity(raw.len());
+        let mut raw_end = Vec::with_capacity(raw.len() + 1);
+        let mut apostrophes = Vec::new();
+        raw_end.push(0);
+
+        for (index, byte) in raw.bytes().enumerate() {
+            if byte == b'\'' {
+                apostrophes.push(bytes.len());
+                if let Some(last) = raw_end.last_mut() {
+                    *last = index + 1;
+                }
+            } else if byte.is_ascii_lowercase() {
+                bytes.push(byte);
+                raw_end.push(index + 1);
+            }
         }
 
-        let mut best = dp[end].clone();
-        prune(&mut best, self.max_candidates);
+        Self {
+            bytes,
+            raw_end,
+            apostrophes,
+        }
+    }
 
-        let mut seen = HashSet::with_capacity(best.len());
-        best.into_iter()
-            .filter(|h| seen.insert(h.text.clone()))
-            .map(|h| Candidate {
-                text: h.text,
-                consumed: end,
-                score: h.score,
-            })
-            .collect()
+    fn from_clean_bytes(bytes: Vec<u8>) -> Self {
+        let raw_end = (0..=bytes.len()).collect();
+        Self {
+            bytes,
+            raw_end,
+            apostrophes: Vec::new(),
+        }
     }
 }
 
 fn prune(hypotheses: &mut Vec<Hypothesis>, limit: usize) {
-    hypotheses.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| b.end.cmp(&a.end))
-    });
-    let mut seen = HashSet::with_capacity(hypotheses.len());
-    hypotheses.retain(|h| seen.insert(h.text.clone()));
+    hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(Ordering::Equal));
     hypotheses.truncate(limit);
 }
 
@@ -325,21 +529,24 @@ mod tests {
 
     fn engine() -> Engine {
         let data = "\
-你\tni\t100000
-好\thao\t80000
-你好\tnihao\t50000
-我\two\t90000
-爱\tai\t40000
-我爱你\twoaini\t20000
-中\tzhong\t70000
-国\tguo\t60000
-中国\tzhongguo\t45000
-先\txian\t30000
-西\txi\t25000
-安\tan\t20000
-西安\txian\t18000
-吗\tma\t60000
-你好吗\tnihaoma\t12000
+你\tni\t100000\tni
+好\thao\t80000\thao
+你好\tnihao\t50000\tni hao
+我\two\t90000\two
+爱\tai\t40000\tai
+我爱你\twoaini\t20000\two ai ni
+中\tzhong\t70000\tzhong
+国\tguo\t60000\tguo
+中国\tzhongguo\t45000\tzhong guo
+先\txian\t30000\txian
+西\txi\t25000\txi
+安\tan\t20000\tan
+西安\txian\t18000\txi an
+吗\tma\t60000\tma
+你好吗\tnihaoma\t12000\tni hao ma
+那\tna\t90000\tna
+儿\ter\t10000\ter
+哪儿\tnaer\t5000\tna er
 ";
         let dict = Arc::new(Dictionary::from_reader(Cursor::new(data)).unwrap());
         let user = Arc::new(Mutex::new(UserModel::in_memory()));
@@ -379,6 +586,51 @@ mod tests {
             .collect();
         assert!(texts.contains(&"先"));
         assert!(texts.contains(&"西安"));
+    }
+
+    #[test]
+    fn normalizes_typed_pinyin() {
+        let mut engine = engine();
+
+        engine.push_str("lü");
+        assert_eq!(engine.buffer(), "lv");
+        engine.clear();
+
+        engine.push_str("lu:");
+        assert_eq!(engine.buffer(), "lv");
+        engine.clear();
+
+        engine.push_str("nǚ");
+        assert_eq!(engine.buffer(), "nv");
+        engine.clear();
+
+        engine.push_str("zhōng");
+        assert_eq!(engine.buffer(), "zhong");
+        engine.clear();
+
+        engine.push_str("Xi'An");
+        assert_eq!(engine.buffer(), "xi'an");
+    }
+
+    #[test]
+    fn apostrophe_forces_a_syllable_boundary() {
+        let mut engine = engine();
+        engine.push_str("xi'an");
+        let texts: Vec<&str> = engine
+            .candidates()
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect();
+        assert_eq!(engine.candidates()[0].text, "西安");
+        assert!(!texts.contains(&"先"));
+    }
+
+    #[test]
+    fn erhua_tries_the_explicit_er_form() {
+        let mut engine = engine();
+        engine.push_str("nar");
+        assert_eq!(engine.candidates()[0].text, "哪儿");
+        assert_eq!(engine.buffer(), "nar");
     }
 
     #[test]

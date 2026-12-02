@@ -1,15 +1,19 @@
 //! Dictionary storage and prefix matching.
 //!
-//! A dictionary is a UTF-8 TSV file with three columns:
+//! A dictionary is a UTF-8 TSV file with three or four columns:
 //!
 //! ```text
-//! 你好    nihao    50000
+//! 你好    nihao    50000    ni hao
+//! 中国    zhongguo 45000    zhong guo
 //! ```
 //!
-//! The third column is a usage frequency. Entries are indexed in a byte trie
-//! keyed by toneless Pinyin, which lets the engine find *every* dictionary
-//! word starting at a position in one pass, without guessing syllable
-//! boundaries first.
+//! The third column is a usage frequency. The optional fourth column lists the
+//! original syllables (space-separated); the loader derives boundary offsets
+//! from it. Those boundaries let an apostrophe in the input force a syllable
+//! break (`xi'an` cannot be 先) without a full syllable rewrite.
+//!
+//! Entries are indexed in a byte trie keyed by toneless Pinyin, which lets the
+//! engine find *every* dictionary word starting at a position in one pass.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -32,6 +36,8 @@ pub struct Entry {
     pub log_freq: f64,
     /// Number of Chinese characters in `text`.
     pub char_len: u32,
+    /// Byte offsets in `pinyin` where a new syllable starts, if known.
+    pub boundaries: Option<Vec<u16>>,
 }
 
 impl Entry {
@@ -48,7 +54,34 @@ impl Entry {
             freq,
             log_freq: freq.ln(),
             char_len,
+            boundaries: None,
         }
+    }
+
+    pub fn with_boundaries(mut self, boundaries: Vec<u16>) -> Self {
+        self.boundaries = Some(boundaries);
+        self
+    }
+
+    /// Whether this entry's syllable boundaries are compatible with the
+    /// apostrophes inside `start..end` of the cleaned input.
+    ///
+    /// An apostrophe is a syllable separator, not a word separator: a word may
+    /// span it (西安 = xi + an), but only if the entry actually has a syllable
+    /// boundary there. Unknown boundaries (legacy dictionaries) are accepted.
+    pub fn allows_boundaries(&self, apostrophes: &[usize], start: usize, end: usize) -> bool {
+        let Some(boundaries) = &self.boundaries else {
+            return true;
+        };
+
+        apostrophes
+            .iter()
+            .copied()
+            .filter(|&position| position > start && position < end)
+            .all(|position| {
+                let relative = (position - start) as u16;
+                boundaries.binary_search(&relative).is_ok()
+            })
     }
 
     /// Ranking hint used to order matches inside a trie node.
@@ -134,6 +167,7 @@ impl Dictionary {
                 .next()
                 .and_then(|f| f.trim().parse::<f64>().ok())
                 .unwrap_or(1.0);
+            let syllables = columns.next().map(str::trim).unwrap_or("");
 
             if text.is_empty() {
                 continue;
@@ -144,7 +178,11 @@ impl Dictionary {
                 continue;
             }
 
-            entries.push(Entry::new(text.to_owned(), pinyin, freq));
+            let mut entry = Entry::new(text.to_owned(), pinyin.clone(), freq);
+            if let Some(boundaries) = parse_boundaries(&pinyin, syllables) {
+                entry = entry.with_boundaries(boundaries);
+            }
+            entries.push(entry);
         }
 
         if entries.is_empty() {
@@ -162,8 +200,19 @@ impl Dictionary {
         for entry in entries {
             let key = (entry.text.clone(), entry.pinyin.clone());
             match best.get(&key) {
-                Some(&index) if deduped[index].freq >= entry.freq => {}
-                Some(&index) => deduped[index] = entry,
+                Some(&index) if deduped[index].freq >= entry.freq => {
+                    if deduped[index].boundaries.is_none() {
+                        deduped[index].boundaries = entry.boundaries;
+                    }
+                }
+                Some(&index) => {
+                    let previous = deduped[index].boundaries.take();
+                    let mut replacement = entry;
+                    if replacement.boundaries.is_none() {
+                        replacement.boundaries = previous;
+                    }
+                    deduped[index] = replacement;
+                }
                 None => {
                     best.insert(key, deduped.len());
                     deduped.push(entry);
@@ -262,6 +311,34 @@ impl Dictionary {
     }
 }
 
+fn parse_boundaries(pinyin: &str, syllables: &str) -> Option<Vec<u16>> {
+    if syllables.is_empty() {
+        return None;
+    }
+
+    let mut offset = 0usize;
+    let mut boundaries = Vec::new();
+    let mut saw_syllable = false;
+
+    for syllable in syllables.split_whitespace() {
+        let syllable = normalize_input(syllable);
+        if syllable.is_empty() {
+            return None;
+        }
+        if saw_syllable {
+            boundaries.push(u16::try_from(offset).ok()?);
+        }
+        offset = offset.checked_add(syllable.len())?;
+        saw_syllable = true;
+    }
+
+    if !saw_syllable || offset != pinyin.len() {
+        return None;
+    }
+
+    Some(boundaries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,6 +393,50 @@ mod tests {
         let dict = Dictionary::from_reader(Cursor::new(data)).unwrap();
         assert_eq!(dict.len(), 1);
         assert_eq!(dict.entries()[0].freq, 20.0);
+    }
+
+    #[test]
+    fn parses_syllable_boundaries() {
+        let data = "西安\txian\t18000\txi an\n先\txian\t30000\txian\n";
+        let dict = Dictionary::from_reader(Cursor::new(data)).unwrap();
+
+        let xi_an = dict
+            .entries()
+            .iter()
+            .find(|entry| entry.text == "西安")
+            .unwrap();
+        assert_eq!(xi_an.boundaries, Some(vec![2]));
+
+        let xian = dict
+            .entries()
+            .iter()
+            .find(|entry| entry.text == "先")
+            .unwrap();
+        assert_eq!(xian.boundaries, Some(vec![]));
+    }
+
+    #[test]
+    fn apostrophe_filter_uses_syllable_boundaries() {
+        let data = "西安\txian\t18000\txi an\n先\txian\t30000\txian\n";
+        let dict = Dictionary::from_reader(Cursor::new(data)).unwrap();
+        let xi_an = dict
+            .entries()
+            .iter()
+            .find(|entry| entry.text == "西安")
+            .unwrap();
+        let xian = dict
+            .entries()
+            .iter()
+            .find(|entry| entry.text == "先")
+            .unwrap();
+
+        // xi'an: the apostrophe is a syllable boundary at offset 2.
+        assert!(xi_an.allows_boundaries(&[2], 0, 4));
+        assert!(!xian.allows_boundaries(&[2], 0, 4));
+
+        // Legacy entries without the fourth column remain accepted.
+        let legacy = Entry::new("象".to_owned(), "xiang".to_owned(), 1.0);
+        assert!(legacy.allows_boundaries(&[2], 0, 5));
     }
 
     #[test]

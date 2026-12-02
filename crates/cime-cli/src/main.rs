@@ -47,8 +47,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    if !interactive && query.is_empty() {
+        usage();
+        return Ok(());
+    }
+
     let dict_path = dict_path
-        .or_else(|| default_dict_candidates().into_iter().find(|p| p.exists()))
+        .or_else(|| {
+            default_dict_candidates()
+                .into_iter()
+                .find(|path| path.is_file())
+        })
         .ok_or("dictionary not found; pass --dict PATH")?;
 
     let dictionary = Arc::new(Dictionary::load(&dict_path)?);
@@ -68,15 +77,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         repl(engine)?;
     } else {
         let input = query.join(" ");
-        if input.is_empty() {
-            usage();
-            return Ok(());
-        }
         engine.push_str(&input);
         if !engine.is_composing() {
             return fail("no Pinyin letters in input");
         }
-        print_state(&engine, 20);
+        print_state(&engine);
     }
 
     Ok(())
@@ -117,19 +122,23 @@ fn repl(mut engine: Engine) -> Result<(), Box<dyn std::error::Error>> {
                 None => println!("(buffer is empty)"),
             },
             _ if line.starts_with(":select ") => {
-                let index = line[8..].trim().parse::<usize>().unwrap_or(usize::MAX);
-                match engine.select_in_page(index.saturating_sub(1)) {
+                let index = line[8..].trim().parse::<usize>().unwrap_or(0);
+                if index == 0 {
+                    println!("(candidates are 1-based)");
+                    continue;
+                }
+                match engine.select_in_page(index - 1) {
                     Some(selection) => print_selection(&selection),
                     None => println!("(no such candidate)"),
                 }
             }
             _ if line.starts_with(":page ") => {
-                let page = line[6..].trim().parse::<usize>().unwrap_or(0);
-                let target = page * engine.page_size();
-                if target < engine.candidates().len() {
+                let page = line[6..].trim().parse::<usize>().unwrap_or(usize::MAX);
+                let target = page.checked_mul(engine.page_size());
+                if let Some(target) = target.filter(|&t| t < engine.candidates().len()) {
                     while engine.selected() < target && engine.move_selection(1) {}
                     while engine.selected() > target && engine.move_selection(-1) {}
-                    print_state(&engine, engine.page_size());
+                    print_state(&engine);
                 } else {
                     println!("(no such page)");
                 }
@@ -138,7 +147,7 @@ fn repl(mut engine: Engine) -> Result<(), Box<dyn std::error::Error>> {
                 engine.clear();
                 engine.push_str(line);
                 if engine.is_composing() {
-                    print_state(&engine, engine.page_size());
+                    print_state(&engine);
                 } else {
                     println!("(no Pinyin letters in input)");
                 }
@@ -149,7 +158,7 @@ fn repl(mut engine: Engine) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn print_state(engine: &Engine, limit: usize) {
+fn print_state(engine: &Engine) {
     println!("buffer: {}", engine.buffer());
     if engine.candidates().is_empty() {
         println!("(no candidates)");
@@ -183,7 +192,6 @@ fn print_state(engine: &Engine, limit: usize) {
     if hidden > 0 {
         println!("  ... {hidden} more");
     }
-    let _ = limit;
 }
 
 fn print_selection(selection: &Selection) {

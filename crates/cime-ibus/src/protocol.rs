@@ -32,10 +32,22 @@ pub const KEY_END: u32 = 0xff57;
 // IBus modifier mask bits.
 pub const MOD_CONTROL: u32 = 1 << 2;
 pub const MOD_MOD1: u32 = 1 << 3;
+pub const MOD_MOD4: u32 = 1 << 6;
+pub const MOD_MOD5: u32 = 1 << 7;
 pub const MOD_SUPER: u32 = 1 << 26;
 pub const MOD_HYPER: u32 = 1 << 27;
 pub const MOD_META: u32 = 1 << 28;
 pub const MOD_RELEASE: u32 = 1 << 30;
+pub const MOD_FORWARD: u32 = 1 << 25;
+
+/// Modifiers that mean "this is an accelerator, not Pinyin input".
+/// NumLock/CapsLock (MOD2/LOCK) are deliberately not included.
+pub const ACCEL_MASK: u32 =
+    MOD_CONTROL | MOD_MOD1 | MOD_MOD4 | MOD_MOD5 | MOD_SUPER | MOD_HYPER | MOD_META | MOD_FORWARD;
+
+/// `IBUS_ENGINE_PREEDIT_CLEAR`: clear the preedit on focus loss instead of
+/// committing raw Pinyin into the application.
+pub const PREEDIT_CLEAR: u32 = 0;
 
 /// Build an `IBusText`.
 pub fn ibus_text(text: String) -> Value<'static> {

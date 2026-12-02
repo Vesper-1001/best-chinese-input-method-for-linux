@@ -1,12 +1,12 @@
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod app;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod protocol;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod service;
 
 fn main() {
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         if let Err(error) = app::run() {
             eprintln!("cime-ibus: {error}");
@@ -14,7 +14,7 @@ fn main() {
         }
     }
 
-    #[cfg(not(unix))]
+    #[cfg(not(target_os = "linux"))]
     {
         eprintln!("cime-ibus needs Linux and IBus; this build is a stub.");
         std::process::exit(1);

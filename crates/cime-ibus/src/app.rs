@@ -61,6 +61,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .request_name(WellKnownName::try_from(BUS_NAME)?)
         .await?;
 
+    // If ibus-daemon exits or the private bus goes away, do not linger as an
+    // orphaned engine process. `closed()` resolves when the socket closes.
+    let watch = connection.clone();
+    tokio::spawn(async move {
+        watch.closed().await;
+        info!("IBus connection closed; exiting");
+        std::process::exit(0);
+    });
+
     info!("CIME is ready");
     std::future::pending::<()>().await;
     Ok(())
@@ -91,16 +100,15 @@ fn get_ibus_addr() -> Result<String, Box<dyn Error>> {
             .ok_or("neither XDG_CONFIG_HOME nor HOME is set")?;
 
         let machine_id = fs::read_to_string("/var/lib/dbus/machine-id")
-            .or_else(|_| fs::read_to_string("/etc/machine-id"))?;
-        let machine_id = machine_id.trim();
+            .or_else(|_| fs::read_to_string("/etc/machine-id"))
+            .map(|value| value.trim().to_owned())
+            .unwrap_or_else(|_| "machine-id".to_owned());
 
         let (host, display) = if let Ok(wayland) = env::var("WAYLAND_DISPLAY") {
             ("unix".to_owned(), wayland)
         } else {
             let x11 = env::var("DISPLAY")?;
-            let (host, rest) = x11
-                .split_once(':')
-                .ok_or_else(|| format!("malformed DISPLAY: {x11}"))?;
+            let (host, rest) = x11.split_once(':').unwrap_or(("", x11.as_str()));
             let display = rest.split('.').next().unwrap_or(rest);
             (
                 if host.is_empty() {
@@ -118,9 +126,23 @@ fn get_ibus_addr() -> Result<String, Box<dyn Error>> {
     };
 
     let contents = fs::read_to_string(&file)?;
-    contents
+    let lines: Vec<&str> = contents
         .lines()
         .filter(|line| !line.starts_with('#'))
+        .collect();
+
+    if let Some(pid) = lines
+        .iter()
+        .find_map(|line| line.strip_prefix("IBUS_DAEMON_PID="))
+        .and_then(|value| value.trim().parse::<u32>().ok())
+    {
+        if !std::path::Path::new("/proc").join(pid.to_string()).exists() {
+            return Err(format!("IBus daemon pid {pid} is not running").into());
+        }
+    }
+
+    lines
+        .iter()
         .find_map(|line| line.strip_prefix("IBUS_ADDRESS="))
         .map(str::to_owned)
         .ok_or_else(|| format!("IBUS_ADDRESS not found in {}", file.display()).into())

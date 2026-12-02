@@ -21,7 +21,7 @@ quality claims as provisional.
 ## v0.1 — foundation (current)
 
 - [x] Dependency-free Pinyin core.
-- [x] 500k-entry dictionary from MIT data.
+- [x] ~500k-entry dictionary from pinned open data (CC BY-SA 4.0 due to CC-CEDICT).
 - [x] Beam-search sentence composition.
 - [x] User frequency learning.
 - [x] Pure-Rust IBus engine.

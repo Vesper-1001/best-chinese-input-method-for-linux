@@ -10,9 +10,9 @@ use zbus::zvariant::{ObjectPath, Value};
 use zbus::{ObjectServer, fdo, interface};
 
 use crate::protocol::{
-    ENGINE_NAME, KEY_BACKSPACE, KEY_DOWN, KEY_END, KEY_ESCAPE, KEY_HOME, KEY_KP_ENTER, KEY_LEFT,
-    KEY_PAGE_DOWN, KEY_PAGE_UP, KEY_RETURN, KEY_RIGHT, KEY_SPACE, KEY_UP, MOD_CONTROL, MOD_HYPER,
-    MOD_META, MOD_MOD1, MOD_RELEASE, MOD_SUPER, chinese_punctuation, ibus_lookup_table, ibus_text,
+    ACCEL_MASK, ENGINE_NAME, KEY_BACKSPACE, KEY_DOWN, KEY_END, KEY_ESCAPE, KEY_HOME, KEY_KP_ENTER,
+    KEY_LEFT, KEY_PAGE_DOWN, KEY_PAGE_UP, KEY_RETURN, KEY_RIGHT, KEY_SPACE, KEY_UP, MOD_RELEASE,
+    PREEDIT_CLEAR, chinese_punctuation, ibus_lookup_table, ibus_text,
 };
 
 /// State shared by every engine object in this process.
@@ -85,8 +85,7 @@ impl CimeEngine {
         let cursor = buffer.chars().count() as u32;
 
         if let Err(error) =
-            Self::update_preedit_text(se, ibus_text(buffer), cursor, visible, u32::from(visible))
-                .await
+            Self::update_preedit_text(se, ibus_text(buffer), cursor, visible, PREEDIT_CLEAR).await
         {
             warn!("UpdatePreeditText failed: {error}");
         }
@@ -135,8 +134,16 @@ impl CimeEngine {
         if state & MOD_RELEASE != 0 {
             return Ok(false);
         }
-        if state & (MOD_CONTROL | MOD_MOD1 | MOD_SUPER | MOD_HYPER | MOD_META) != 0 {
+        if state & ACCEL_MASK != 0 {
             return Ok(false);
+        }
+
+        // `lu:` is the ASCII spelling of `lü`; only rewrite the colon while
+        // the buffer is actually in that state.
+        if keyval == 0x3a && self.core.buffer().ends_with('u') {
+            self.core.push_char(':');
+            self.refresh(&se).await;
+            return Ok(true);
         }
 
         match keyval {
@@ -225,9 +232,20 @@ impl CimeEngine {
             }
             key if (0x41..=0x5a).contains(&key) || (0x61..=0x7a).contains(&key) => {
                 let c = char::from_u32(key).unwrap_or('a');
-                self.core.push_char(c);
+                if !self.core.push_char(c) {
+                    return Ok(false);
+                }
                 self.refresh(&se).await;
                 Ok(true)
+            }
+            key if (0x80..=0x10ffff).contains(&key) => {
+                if let Some(c) = char::from_u32(key) {
+                    if self.core.push_char(c) {
+                        self.refresh(&se).await;
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
             }
             key => {
                 let Some(punctuation) = chinese_punctuation(key) else {
@@ -241,7 +259,7 @@ impl CimeEngine {
                     let full = self
                         .core
                         .candidates()
-                        .first()
+                        .get(self.core.selected())
                         .is_some_and(|c| c.consumed == self.core.buffer().len());
                     if !full {
                         return Ok(true);
@@ -274,6 +292,9 @@ impl CimeEngine {
         #[zbus(signal_emitter)] se: SignalEmitter<'_>,
     ) -> fdo::Result<()> {
         self.core.clear();
+        if let Err(error) = self.core.flush_user() {
+            warn!("flush user model: {error}");
+        }
         self.refresh(&se).await;
         Ok(())
     }
@@ -284,6 +305,9 @@ impl CimeEngine {
 
     async fn reset(&mut self, #[zbus(signal_emitter)] se: SignalEmitter<'_>) -> fdo::Result<()> {
         self.core.clear();
+        if let Err(error) = self.core.flush_user() {
+            warn!("flush user model: {error}");
+        }
         self.refresh(&se).await;
         Ok(())
     }
@@ -295,6 +319,9 @@ impl CimeEngine {
 
     async fn disable(&mut self, #[zbus(signal_emitter)] se: SignalEmitter<'_>) -> fdo::Result<()> {
         self.core.clear();
+        if let Err(error) = self.core.flush_user() {
+            warn!("flush user model: {error}");
+        }
         self.refresh(&se).await;
         Ok(())
     }

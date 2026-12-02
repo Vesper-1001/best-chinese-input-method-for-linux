@@ -15,21 +15,22 @@ not yet competitive with RIME or IBus-Libpinyin; see the [roadmap](docs/roadmap.
 Most Linux Chinese input stacks are excellent but old, large, and hard to
 extend. CIME starts from a different baseline:
 
-- **Pure Rust, zero C dependencies.** The IBus engine speaks the D-Bus
-  protocol directly through `zbus`. No `libibus`, no GObject.
+- **Pure Rust IBus engine.** It speaks the D-Bus protocol directly through
+  `zbus`. No `libibus`, no GObject, no C++ framework dependency.
 - **One small core, many frontends.** The same engine powers the CLI and the
   IBus adapter. Fcitx5 and native Wayland adapters can reuse it.
 - **Local by default.** No cloud, no telemetry, no account. User learning is a
   plain TSV file under `~/.local/share/cime/`.
 - **Hackable.** A 500k-entry dictionary in a simple TSV format, a readable
   beam-search ranker, and Apache-2.0 code.
-- **GNOME-native.** IBus is already the default on Ubuntu and GNOME. There is
-  no environment-variable surgery and no logout dance just to type Chinese.
+- **GNOME-native.** IBus is already the default on Ubuntu and GNOME. CIME
+  registers as an IBus component, so no GTK/Qt input-module variables are
+  needed. Some systems need one logout/login after installation.
 
 ## What works today
 
-- Pinyin → Chinese with **503k dictionary entries** (words, phrases, and every
-  character reading).
+- Pinyin → Chinese with **~500k dictionary entries** (words, phrases, and all
+  character readings available from pinyin-data).
 - **Sentence composition** with a beam search over dictionary matches, so
   `woaini` → 我爱你 and `nihaoma` → 你好吗.
 - **User learning**: chosen candidates rise in the ranking and are persisted.
@@ -44,28 +45,34 @@ models, Fcitx5, custom candidate themes, and distro packages.
 
 ## Install (Linux)
 
-Requirements: Rust 1.85+, IBus, and a GNOME/IBus desktop.
+Requirements: Rust 1.87+, IBus, and a GNOME/IBus desktop.
 
 ```bash
 git clone https://github.com/Vesper-1001/best-chinese-input-method-for-linux.git
 cd best-chinese-input-method-for-linux
 
-# Optional: regenerate the dictionary from open data
-python3 tools/build_dict.py
+# Optional: regenerate the dictionary from pinned open data
+# python3 tools/build_dict.py
 
-# Build and install for the current user (no sudo)
-bash scripts/install.sh
+# Recommended: system-wide install (reliable when a system IBus cache exists)
+cargo build --release --locked -p cime-ibus
+sudo bash scripts/install.sh --system --no-build
+
+# Or per-user, no sudo:
+# bash scripts/install.sh
 ```
 
 Then open **Settings → Keyboard → Input Sources → + → Chinese → CIME 拼音**.
 Switch with `Super+Space`.
 
-If CIME does not appear, log out and back in once. IBus caches components, and
-the installer has to add the user component directory to the daemon's
-`IBUS_COMPONENT_PATH`.
+The installer detects a system IBus registry cache and warns when a user-local
+component may be ignored; use `--system` on Fedora and other machines where
+that cache exists. User mode may need one logout/login so the daemon reads the
+new component path.
 
-Uninstall with `bash scripts/uninstall.sh` (`--purge` also removes learning
-data).
+Uninstall system-wide with `sudo bash scripts/uninstall.sh --system`. For a
+per-user install use `bash scripts/uninstall.sh --purge` (`--purge` also
+removes the dictionary and learning data; omit it to keep learning data).
 
 ## Try the engine without IBus
 
@@ -78,9 +85,9 @@ The CLI is also useful for checking ranking changes:
 
 ```text
 buffer: nihao
-page 1/5:
-> 1. 你好           score  -11.08 consumed 5
-  2. 你号           score  -13.20 consumed 5
+page 1/20:
+> 1. 你好           score   -4.66 consumed 5
+  2. 你号           score   -5.39 consumed 5
   ...
 ```
 
@@ -106,11 +113,13 @@ page 1/5:
 - `crates/cime-ibus`: a pure-Rust IBus engine. It implements
   `org.freedesktop.IBus.Factory` and `org.freedesktop.IBus.Engine` on the IBus
   private bus, and serializes `IBusText` / `IBusLookupTable` directly.
-- `data/dict.tsv`: generated from MIT-licensed open data
-  ([attribution](data/NOTICE.md)).
-- `tools/build_dict.py`: reproducible dictionary pipeline.
-- `scripts/install.sh`: user-local install, component registration, IBus cache
-  refresh, and systemd/environment.d persistence.
+- `data/dict.tsv`: generated from pinned open data; the combined data is
+  CC BY-SA 4.0 because it includes CC-CEDICT. See
+  [provenance](data/SOURCES.md) and [attribution](data/NOTICE.md).
+- `tools/build_dict.py`: reproducible dictionary pipeline with pinned commits
+  and SHA-256 verification.
+- `scripts/install.sh`: user-local and system-wide install, component
+  registration, IBus cache handling, and systemd/environment.d persistence.
 
 ## Roadmap
 
@@ -136,5 +145,7 @@ badly. Ranking bugs are especially valuable.
 
 ## License
 
-Source code: [Apache-2.0](LICENSE). Dictionary data: MIT, with attribution in
+Source code: [Apache-2.0](LICENSE). Generated dictionary data:
+[CC BY-SA 4.0](data/LICENSE-CC-BY-SA-4.0), because it includes CC-CEDICT-derived
+material. Provenance and attribution: [data/SOURCES.md](data/SOURCES.md) and
 [data/NOTICE.md](data/NOTICE.md).
